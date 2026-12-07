@@ -1,0 +1,217 @@
+// UC-17 Edit Instructor Accounts · UC-20 Create Instructor Account
+import { useState } from 'react'
+import { useStore } from '../../domain/store'
+import { holds, instructors, suggestInstructors } from '../../domain/rules'
+import { createInstructor, reactivateInstructor, removeFromLesson, resendInvite, sendPasswordReset, updateInstructor } from '../../domain/ops'
+import { DAY_SHORT } from '../../domain/time'
+import { Alert, LessonRow, Modal, useResultToast } from '../../components/ui'
+import type { Result, User } from '../../domain/types'
+
+export default function Instructors() {
+  const { db } = useStore()
+  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
+  const list = instructors(db).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
+  const editUser = list.find((u) => u.id === editing)
+  return (
+    <div className="stack">
+      <div className="page-head">
+        <div>
+          <h1>Instructors</h1>
+          <p>{list.filter((u) => u.active).length} active instructors</p>
+        </div>
+        <button className="btn primary" onClick={() => setAdding(true)}>
+          + Add instructor
+        </button>
+      </div>
+      <div className="card scroll-x">
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Availability</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((u) => (
+              <tr key={u.id} className="click" onClick={() => setEditing(u.id)}>
+                <td className="bold">{u.name}</td>
+                <td>{u.email}</td>
+                <td className="nowrap">{u.phone}</td>
+                <td className="small muted">{u.hasSetAvailability ? u.availability.map((r, i) => (r.length ? DAY_SHORT[i] : null)).filter(Boolean).join(' ') : 'Not entered yet'}</td>
+                <td>
+                  {!u.active ? <span className="badge b-gray">Inactive</span> : u.password == null ? <span className="badge b-Unassigned">Invited</span> : <span className="badge b-Accepted">Active</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {adding && <AddInstructor onClose={() => setAdding(false)} onOpen={(id) => (setAdding(false), setEditing(id))} />}
+      {editUser && <EditInstructor user={editUser} onClose={() => setEditing(null)} />}
+    </div>
+  )
+}
+
+function AddInstructor({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
+  const toast = useResultToast()
+  const [f, setF] = useState({ name: '', email: '', phone: '' })
+  const [r, setR] = useState<Result<string> | null>(null)
+  const submit = () => {
+    const res = createInstructor(f.name, f.email, f.phone)
+    setR(res)
+    if (res.ok) {
+      toast(res)
+      onClose()
+    }
+  }
+  return (
+    <Modal title="Add instructor" onClose={onClose}>
+      <div className="stack">
+        <label className="field">
+          Name
+          <input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        </label>
+        <label className="field">
+          Email
+          <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </label>
+        <label className="field">
+          Phone
+          <input type="tel" placeholder="(805) 555-0123" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+        </label>
+        {r && !r.ok && r.code === 'inactive' ? (
+          <Alert kind="warn">
+            {r.error}
+            <div className="row mt">
+              <button
+                className="btn sm primary"
+                onClick={() => {
+                  toast(reactivateInstructor(r.userId!))
+                  onOpen(r.userId!)
+                }}
+              >
+                Reactivate that account
+              </button>
+            </div>
+          </Alert>
+        ) : r && !r.ok ? (
+          <Alert kind="error">
+            {r.error}
+            {r.details && r.details.length > 1 && (
+              <ul>
+                {r.details.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            )}
+          </Alert>
+        ) : null}
+        <p className="small muted">The instructor gets an email invitation to set a password, then enters their weekly availability.</p>
+        <button className="btn primary" onClick={submit}>
+          Create account & send invitation
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+function EditInstructor({ user, onClose }: { user: User; onClose: () => void }) {
+  const { db, now } = useStore()
+  const toast = useResultToast()
+  const [f, setF] = useState({ name: user.name, email: user.email, phone: user.phone, active: user.active })
+  const [r, setR] = useState<Result | null>(null)
+  const upcoming = db.lessons.filter((l) => !l.cancelled && l.start > now && holds(l, user.id)).sort((a, b) => a.start - b.start)
+  const deactivating = user.active && !f.active
+
+  const save = () => {
+    const res = updateInstructor(user.id, f)
+    setR(res)
+    if (res.ok) {
+      toast(res)
+      onClose()
+    }
+  }
+  return (
+    <Modal title={user.name} onClose={onClose}>
+      <div className="stack">
+        <label className="field">
+          Name
+          <input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        </label>
+        <label className="field">
+          Email
+          <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </label>
+        <label className="field">
+          Phone
+          <input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+        </label>
+        <label className="field">
+          Status
+          <select value={f.active ? 'active' : 'inactive'} onChange={(e) => setF({ ...f, active: e.target.value === 'active' })}>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive (stopped working at the school)</option>
+          </select>
+        </label>
+        {deactivating && upcoming.length > 0 && (
+          <div className="stack-sm">
+            <Alert kind="warn">
+              {user.name} has {upcoming.length} upcoming lesson{upcoming.length > 1 ? 's' : ''}. Assign each to another instructor or open it to the Available list before saving.
+            </Alert>
+            {upcoming.map((l) => (
+              <Reassign key={l.id} lessonId={l.id} fromId={user.id} />
+            ))}
+          </div>
+        )}
+        {r && !r.ok && <Alert kind="error">{r.error}</Alert>}
+        <div className="row">
+          <button className="btn primary" onClick={save} disabled={deactivating && upcoming.length > 0}>
+            Save
+          </button>
+          {user.password == null && user.active ? (
+            <button className="btn" onClick={() => toast(resendInvite(user.id))}>
+              Resend invitation
+            </button>
+          ) : user.active ? (
+            <button className="btn" onClick={() => toast(sendPasswordReset(user.email))}>
+              Email password reset link
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function Reassign({ lessonId, fromId }: { lessonId: string; fromId: string }) {
+  const { db } = useStore()
+  const toast = useResultToast()
+  const lesson = db.lessons.find((l) => l.id === lessonId)!
+  const [to, setTo] = useState('')
+  const sug = suggestInstructors(db, lesson)
+  return (
+    <div className="pos-box stack-sm">
+      <LessonRow lesson={lesson} />
+      <div className="row">
+        <select value={to} onChange={(e) => setTo(e.target.value)} style={{ flex: 1 }}>
+          <option value="">{sug.length ? 'Assign to…' : 'No one free'}</option>
+          {sug.map((s) => (
+            <option key={s.user.id} value={s.user.id}>
+              {s.user.name} ({s.weekCount} this week)
+            </option>
+          ))}
+        </select>
+        <button className="btn sm primary" disabled={!to} onClick={() => toast(removeFromLesson(lessonId, fromId, to))}>
+          Assign
+        </button>
+        <button className="btn sm" onClick={() => toast(removeFromLesson(lessonId, fromId, null))}>
+          Open to Available
+        </button>
+      </div>
+    </div>
+  )
+}

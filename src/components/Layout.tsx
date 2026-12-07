@@ -75,7 +75,7 @@ export default function Layout() {
     <div className="shell">
       <aside className="sidebar">
         <NavLink to="/" className="brand">
-          <Logo />
+          <Logo on="dark" />
           <div>
             <b>Central Coast Surf</b>
             <span>Lesson scheduling</span>
@@ -112,7 +112,7 @@ export default function Layout() {
       <div className="main">
         <header className="topbar">
           <NavLink to="/" className="brand-sm">
-            <Logo small />
+            <Logo />
             <span className="brand-text">CC Surf</span>
           </NavLink>
           <span className="pill demo" title="Simulated clock – change it in the Demo panel">

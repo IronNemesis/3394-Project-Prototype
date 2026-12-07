@@ -217,8 +217,9 @@ main.content { flex: 1; width: 100%; max-width: 1520px; margin: 0 auto; padding:
   width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 0.76rem; font-weight: 700; color: #fff;
   background: linear-gradient(135deg, #2563eb, #06b6d4); flex-shrink: 0; letter-spacing: 0.02em;
 }
-.logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(140deg, #1e3a8a, #2563eb 55%, #22d3ee); color: #fff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); flex-shrink: 0; }
-.logo.sm { width: 28px; height: 28px; border-radius: 8px; }
+.logo-img { display: block; flex-shrink: 0; user-select: none; }
+.logo-img.mark { height: 30px; width: auto; }
+.topbar .logo-img.mark { height: 24px; }
 
 /* ───────────────────────────── Page structure ───────────────────────────── */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
@@ -565,8 +566,9 @@ details > summary::-webkit-details-marker { display: none; }
 @media (min-width: 960px) { .auth { padding: 32px; } .auth-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 440px); gap: 80px; } }
 .auth-hero { display: none; }
 @media (min-width: 960px) { .auth-hero { display: block; } }
-.auth-hero .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1rem; margin-bottom: 44px; color: #fff; }
-.auth-hero .brand span { display: block; font-size: 0.78rem; font-weight: 500; color: #8fa8cf; }
+.auth-hero .brand { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-bottom: 40px; }
+.auth-hero .hero-logo { width: 230px; height: auto; }
+.auth-hero .brand .product { font-size: 0.72rem; font-weight: 650; letter-spacing: 0.12em; text-transform: uppercase; color: #8fa8cf; padding-left: 2px; }
 .auth-hero h1 { font-size: 3rem; line-height: 1.06; letter-spacing: -0.04em; color: #fff; font-weight: 700; max-width: 13ch; }
 .auth-hero h1 em { font-style: normal; background: linear-gradient(90deg, #60a5fa, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .auth-hero p { margin-top: 18px; font-size: 1.02rem; color: #a9bbd8; max-width: 46ch; line-height: 1.6; }
@@ -579,7 +581,8 @@ details > summary::-webkit-details-marker { display: none; }
   background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(96, 165, 250, 0.08);
 }
-.auth-card .mobile-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-bottom: 22px; }
+.auth-card .mobile-brand { display: flex; justify-content: center; margin-bottom: 22px; }
+.auth-card .mobile-brand .logo-img { width: 170px; height: auto; }
 @media (min-width: 960px) { .auth-card .mobile-brand { display: none; } }
 .auth-card h1 { font-size: 1.4rem; }
 .auth-card .lede { color: var(--muted); margin-top: 6px; font-size: 0.9rem; }

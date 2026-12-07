@@ -14,11 +14,8 @@ export default function AuthScreen({ children }: { children: ReactNode }) {
       <div className="auth-grid">
         <section className="auth-hero">
           <div className="brand">
-            <Logo />
-            <div>
-              Central Coast Surf School
-              <span>Lesson scheduling</span>
-            </div>
+            <Logo variant="full" on="dark" className="hero-logo" />
+            <span className="product">Lesson scheduling</span>
           </div>
           <h1>
             Every lesson, <em>covered.</em>
@@ -56,8 +53,7 @@ export default function AuthScreen({ children }: { children: ReactNode }) {
         </section>
         <div className="auth-card">
           <div className="mobile-brand">
-            <Logo small />
-            Central Coast Surf School
+            <Logo variant="full" />
           </div>
           {children}
         </div>

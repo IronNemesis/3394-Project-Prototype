@@ -1,16 +1,20 @@
 // UC-11 Edit Availability and Preferences
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Copy, Plus, Save, SlidersHorizontal, Clock, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useBlocker, useNavigate } from 'react-router-dom'
+import { Copy, Plus, Save, SlidersHorizontal, Clock, Undo2, X } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { saveAvailability, validateAvailability } from '../../domain/ops'
 import { AGE_GROUPS, SKILL_LEVELS, type Preferences, type WeeklyAvailability } from '../../domain/types'
 import { DAY_NAMES, DAY_SHORT, hmToMin } from '../../domain/time'
-import { Alert, LessonRow, useResultToast } from '../../components/ui'
+import { Alert, LessonRow, Modal, useResultToast } from '../../components/ui'
 
 // Show Monday first.
 const ORDER = [1, 2, 3, 4, 5, 6, 0]
+
+/** Order-independent form of the editable values, to tell whether anything has changed since the last save. */
+const fingerprint = (av: WeeklyAvailability, p: Preferences, max: string) =>
+  JSON.stringify([av.map((rs) => [...rs].sort((a, b) => a.start.localeCompare(b.start))), [...p.ageGroups].sort(), [...p.skillLevels].sort(), max.trim()])
 
 export default function Availability() {
   const me = useMe()
@@ -38,16 +42,36 @@ export default function Availability() {
     setCopyTo([])
   }
 
-  const save = () => {
+  const dirty = fingerprint(av, prefs, maxText) !== fingerprint(me.availability, me.preferences, String(me.preferences.maxLessonsPerDay))
+
+  // Changes in midstream: don't silently throw away edits when the user leaves the page.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const save = (): boolean => {
     const p = { ...prefs, maxLessonsPerDay: Number(maxText) }
     const errs = validateAvailability(av, p)
     setErrors(errs)
-    if (errs.length) return
+    if (errs.length) return false
     const r = saveAvailability(me.id, av, p)
     if (r.ok) {
       toast(r)
       setOutside(r.value)
-    } else setErrors(r.details ?? [r.error])
+      return true
+    }
+    setErrors(r.details ?? [r.error])
+    return false
+  }
+  const discard = () => {
+    setAv(structuredClone(me.availability))
+    setPrefs(structuredClone(me.preferences))
+    setMaxText(String(me.preferences.maxLessonsPerDay))
+    setErrors([])
   }
 
   const outsideLessons = outside.map((id) => db.lessons.find((l) => l.id === id)!).filter(Boolean)
@@ -59,10 +83,47 @@ export default function Availability() {
           <h1>Availability & preferences</h1>
           <p>The hours you can teach each week. The owner's suggestions and your Available lessons use these.</p>
         </div>
-        <button className="btn primary" onClick={save}>
-          <Save size={16} /> Save changes
-        </button>
+        <div className="page-actions">
+          {dirty && (
+            <>
+              <span className="badge b-Unassigned">
+                <span className="dot" />
+                Unsaved changes
+              </span>
+              <button className="btn ghost" onClick={discard}>
+                <Undo2 size={16} /> Discard
+              </button>
+            </>
+          )}
+          <button className="btn primary" onClick={save} disabled={!dirty && me.hasSetAvailability}>
+            <Save size={16} /> Save changes
+          </button>
+        </div>
       </div>
+      {blocker.state === 'blocked' && (
+        <Modal title="Save your changes?" onClose={() => blocker.reset()}>
+          <div className="stack">
+            <p className="muted">You changed your availability or preferences but haven't saved. If you leave now, the changes are lost.</p>
+            <div className="row">
+              <button
+                className="btn primary"
+                onClick={() => {
+                  if (save()) blocker.proceed()
+                  else blocker.reset()
+                }}
+              >
+                <Save size={16} /> Save and leave
+              </button>
+              <button className="btn danger" onClick={() => blocker.proceed()}>
+                Discard changes
+              </button>
+              <button className="btn ghost right" onClick={() => blocker.reset()}>
+                Keep editing
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {!me.hasSetAvailability && <Alert kind="info">Welcome! Enter the hours you can teach each week, then save. You can change them any time.</Alert>}
       {errors.length > 0 && (
         <Alert kind="error">
@@ -185,7 +246,7 @@ export default function Availability() {
             Most lessons per day
             <input type="number" min={1} step={1} value={maxText} onChange={(e) => setMaxText(e.target.value)} />
           </label>
-          <button className="btn primary" onClick={save}>
+          <button className="btn primary" onClick={save} disabled={!dirty && me.hasSetAvailability}>
             <Save size={16} /> Save availability & preferences
           </button>
         </div>

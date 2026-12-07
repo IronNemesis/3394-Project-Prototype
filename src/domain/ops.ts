@@ -7,6 +7,8 @@ import type {
   Position,
   Preferences,
   Result,
+  Undo,
+  UndoStep,
   User,
   WeeklyAvailability,
 } from './types'
@@ -300,9 +302,11 @@ export function assignLesson(lessonId: string, picks: Record<string, string>, ex
     }
     const deadline = acceptanceDeadline(l.start, t)
     const failedNames: string[] = []
+    const steps: UndoStep[] = []
     for (const [pid, uid] of entries) {
       const p = l.positions.find((x) => x.id === pid)!
       const u = userById(db, uid)!
+      steps.push({ lessonId: l.id, positionId: p.id, before: { ...p }, after: { instructorId: uid, state: 'assigned' } })
       p.instructorId = uid
       p.state = 'assigned'
       p.deadline = deadline
@@ -323,11 +327,14 @@ export function assignLesson(lessonId: string, picks: Record<string, string>, ex
     }
     l.noFreeInstructors = false
     l.version++
-    return ok(
-      undefined,
-      failedNames.length
-        ? `Assigned, but the email to ${failedNames.join(', ')} could not be delivered (Notification failed).`
-        : `Assigned. Acceptance deadline ${fmtDateTime(deadline)}.`,
+    return withUndo(
+      ok(
+        undefined,
+        failedNames.length
+          ? `Assigned, but the email to ${failedNames.join(', ')} could not be delivered (Notification failed).`
+          : `Assigned. Acceptance deadline ${fmtDateTime(deadline)}.`,
+      ),
+      { kind: 'assign', by: owner(db).id, steps },
     )
   })
 }
@@ -358,6 +365,7 @@ export function claimLesson(lessonId: string, uid: string, seen: { start: number
     const u = userById(db, uid)!
     const free = checkFree(db, u, l.start, l.end, l.id)
     if (!free.ok) return fail(`You cannot claim this lesson. ${free.reason.replace(u.name + "'s", 'your').replace(u.name, 'You')}`, { code: 'notfree' })
+    const step: UndoStep = { lessonId: l.id, positionId: p.id, before: { ...p }, after: { instructorId: uid, state: 'accepted' } }
     p.instructorId = uid
     p.state = 'accepted'
     p.assignedAt = t
@@ -368,13 +376,13 @@ export function claimLesson(lessonId: string, uid: string, seen: { start: number
     if (!l.positions.some((x) => x.state === 'available')) l.noFreeInstructors = false
     sendEmail(db, u, `You claimed: ${lessonLine(l)}`, `This lesson is now on your schedule as Accepted.\n\n${lessonBlock(l)}`, t, { lessonId: l.id })
     const left = l.positions.filter(isOpen).length
-    return ok(undefined, left ? `Claimed. ${left} instructor position${left > 1 ? 's' : ''} still open.` : 'Claimed – the lesson is on your schedule.')
+    return withUndo(ok(undefined, left ? `Claimed. ${left} instructor position${left > 1 ? 's' : ''} still open.` : 'Claimed – the lesson is on your schedule.'), { kind: 'claim', by: uid, steps: [step] })
   })
 }
 
 /* ───────────────────────── UC-7 Accept Assigned Lesson ───────────────────────── */
 
-function acceptOne(db: DB, l: Lesson | undefined, uid: string, t: number): Result {
+function acceptOne(db: DB, l: Lesson | undefined, uid: string, t: number, steps: UndoStep[]): Result {
   if (!l) return fail('Lesson not found.')
   const p = l.positions.find((x) => x.instructorId === uid && x.state === 'assigned')
   if (!p) {
@@ -383,6 +391,7 @@ function acceptOne(db: DB, l: Lesson | undefined, uid: string, t: number): Resul
     return fail('The owner cancelled or reassigned this lesson. It is no longer assigned to you.', { code: 'removed' })
   }
   if (p.deadline != null && p.deadline <= t) return fail('The acceptance deadline has passed.', { code: 'released' })
+  steps.push({ lessonId: l.id, positionId: p.id, before: { ...p }, after: { instructorId: uid, state: 'accepted' } })
   p.state = 'accepted'
   p.acceptedAt = t
   p.deadline = null
@@ -393,8 +402,9 @@ function acceptOne(db: DB, l: Lesson | undefined, uid: string, t: number): Resul
 
 export function acceptLesson(lessonId: string, uid: string): Result {
   return commit((db, t) => {
-    const r = acceptOne(db, findLesson(db, lessonId), uid, t)
-    return r.ok ? ok(undefined, 'Accepted – the lesson is on your schedule.') : r
+    const steps: UndoStep[] = []
+    const r = acceptOne(db, findLesson(db, lessonId), uid, t, steps)
+    return r.ok ? withUndo(ok(undefined, 'Accepted – the lesson is on your schedule.'), { kind: 'accept', by: uid, steps }) : r
   })
 }
 
@@ -402,8 +412,9 @@ export function acceptAll(uid: string): Result<number> {
   return commit((db, t) => {
     const mine = db.lessons.filter((l) => !l.cancelled && l.positions.some((p) => p.instructorId === uid && p.state === 'assigned'))
     let n = 0
-    for (const l of mine) if (acceptOne(db, l, uid, t).ok) n++
-    return ok(n, `Accepted ${n} lesson${n === 1 ? '' : 's'}.`)
+    const steps: UndoStep[] = []
+    for (const l of mine) if (acceptOne(db, l, uid, t, steps).ok) n++
+    return withUndo(ok(n, `Accepted ${n} lesson${n === 1 ? '' : 's'}.`), { kind: 'accept', by: uid, steps })
   })
 }
 
@@ -863,3 +874,40 @@ export function clearOutbox() {
 }
 
 export const hhmm = toHM
+
+/* ───────────────────────── Undo (assign, accept, claim) ───────────────────────── */
+
+const withUndo = <T>(r: Result<T>, undo: Undo): Result<T> => (r.ok && undo.steps.length ? { ...r, undo } : r)
+
+/**
+ * Reverse a just-made assignment, acceptance or claim. Every position must still be exactly as the
+ * action left it; if anything has changed since (accepted, released, reassigned, cancelled), nothing is undone.
+ */
+export function undoAction(undo: Undo): Result {
+  return commit((db, t) => {
+    const by = userById(db, undo.by)?.name ?? 'Unknown'
+    for (const s of undo.steps) {
+      const l = findLesson(db, s.lessonId)
+      const p = l?.positions.find((x) => x.id === s.positionId)
+      if (!l || l.cancelled || !p || p.instructorId !== s.after.instructorId || p.state !== s.after.state)
+        return fail('This can no longer be undone – the lesson has changed since.')
+      if (undo.kind === 'accept' && s.before.deadline != null && s.before.deadline <= t)
+        return fail('This can no longer be undone – the acceptance deadline has passed.')
+      if (l.start <= t) return fail('This can no longer be undone – the lesson has started.')
+    }
+    for (const s of undo.steps) {
+      const l = findLesson(db, s.lessonId)!
+      const p = l.positions.find((x) => x.id === s.positionId)!
+      const u = userById(db, s.after.instructorId)
+      Object.assign(p, s.before)
+      l.version++
+      const label = { assign: 'Assignment', accept: 'Acceptance', claim: 'Claim' }[undo.kind]
+      log(l, t, by, label, `${u?.name ?? ''} (${s.after.state})`, `Undone – back to ${s.before.state === 'unassigned' ? 'Unassigned' : s.before.state[0].toUpperCase() + s.before.state.slice(1)}`)
+      if (undo.kind === 'assign' && u)
+        sendEmail(db, u, `Assignment withdrawn: ${lessonLine(l)}`, `Please ignore the earlier assignment email – this lesson is no longer assigned to you.\n\n${lessonBlock(l)}`, t, { lessonId: l.id })
+    }
+    const n = undo.steps.length
+    const what = { assign: 'Assignment', accept: n > 1 ? `${n} acceptances` : 'Acceptance', claim: 'Claim' }[undo.kind]
+    return ok(undefined, `${what} undone.`)
+  })
+}

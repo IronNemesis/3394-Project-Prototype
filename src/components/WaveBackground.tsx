@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 /**
  * Animated sign-in background: a few ribbons of thin sine lines drifting slowly,
- * drawn with additive blending so overlapping strands glow blue/cyan.
+ * drawn with additive blending so overlapping strands glow teal/cyan.
  */
 interface Ribbon {
   y: number // vertical centre, as a fraction of height
@@ -17,9 +17,9 @@ interface Ribbon {
 }
 
 const RIBBONS: Ribbon[] = [
-  { y: 0.62, amp: 0.13, freq: 1.15, speed: 0.16, lines: 26, spread: 0.055, hueA: '37,99,235', hueB: '34,211,238', alpha: 0.42 },
-  { y: 0.7, amp: 0.09, freq: 1.7, speed: -0.11, lines: 18, spread: 0.07, hueA: '59,130,246', hueB: '129,140,248', alpha: 0.26 },
-  { y: 0.36, amp: 0.06, freq: 0.9, speed: 0.07, lines: 12, spread: 0.09, hueA: '56,189,248', hueB: '37,99,235', alpha: 0.12 },
+  { y: 0.62, amp: 0.13, freq: 1.15, speed: 0.16, lines: 26, spread: 0.055, hueA: '18,118,132', hueB: '92,203,217', alpha: 0.42 },
+  { y: 0.7, amp: 0.09, freq: 1.7, speed: -0.11, lines: 18, spread: 0.07, hueA: '44,142,154', hueB: '96,165,250', alpha: 0.26 },
+  { y: 0.36, amp: 0.06, freq: 0.9, speed: 0.07, lines: 12, spread: 0.09, hueA: '56,189,248', hueB: '44,142,154', alpha: 0.12 },
 ]
 
 export default function WaveBackground() {
@@ -82,7 +82,7 @@ export default function WaveBackground() {
         const px = (sx + t * (6 + (i % 5) * 3)) % (w + 20)
         const py = h * (0.15 + ((i * 0.6180339) % 1) * 0.8) + Math.sin(t * 0.4 + i) * 8
         const a = 0.15 + 0.25 * (0.5 + 0.5 * Math.sin(t * 0.8 + i * 1.7))
-        ctx.fillStyle = `rgba(148,197,255,${a.toFixed(3)})`
+        ctx.fillStyle = `rgba(160,226,235,${a.toFixed(3)})`
         ctx.fillRect(px, py, 1.4, 1.4)
       }
     }

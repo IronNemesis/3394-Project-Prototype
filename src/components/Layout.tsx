@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 import {
   BookOpen,
@@ -17,6 +18,8 @@ import {
   PauseCircle,
   CloudOff,
   FlaskConical,
+  Menu,
+  X,
 } from 'lucide-react'
 import { useAuth, useMe } from '../auth'
 import { useStore } from '../domain/store'
@@ -68,6 +71,13 @@ export default function Layout() {
     ]
   }
   const sections = [...new Set(items.map((i) => i.section))]
+  // Phones: four tabs plus "More", which holds everything else, so every screen is reachable.
+  const tabs = items.filter((i) => i.mobile).slice(0, 4)
+  const overflow = items.filter((i) => !tabs.includes(i))
+  const loc = useLocation()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const inOverflow = overflow.some((i) => loc.pathname === i.to || loc.pathname.startsWith(i.to + '/'))
+  const overflowCount = overflow.reduce((n, i) => n + (i.count ?? 0), 0)
   const role = me.role === 'owner' ? 'Owner' : 'Instructor'
   const offset = db.demo.clockOffset
 
@@ -145,17 +155,47 @@ export default function Layout() {
       </div>
 
       <nav className="bottomnav" aria-label="Main mobile">
-        {items
-          .filter((i) => i.mobile)
-          .slice(0, 5)
-          .map((i) => (
-            <NavLink key={i.to} to={i.to}>
-              <i.icon size={20} />
-              {i.short ?? i.label}
-              {!!i.count && <span className="navcount">{i.count}</span>}
-            </NavLink>
-          ))}
+        {tabs.map((i) => (
+          <NavLink key={i.to} to={i.to} onClick={() => setMoreOpen(false)}>
+            <i.icon size={20} />
+            {i.short ?? i.label}
+            {!!i.count && <span className="navcount">{i.count}</span>}
+          </NavLink>
+        ))}
+        <button type="button" className={inOverflow || moreOpen ? 'active' : ''} onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen} aria-haspopup="menu">
+          <Menu size={20} />
+          More
+          {overflowCount > 0 && <span className="navcount">{overflowCount}</span>}
+        </button>
       </nav>
+      {moreOpen && (
+        <>
+          <div className="sheet-bg" onClick={() => setMoreOpen(false)} />
+          <div className="sheet" role="menu" aria-label="More">
+            <div className="sheet-head">
+              <span className="avatar">{initials(me.name)}</span>
+              <div className="flex-1">
+                <b>{me.name}</b>
+                <div className="tiny muted">{role}</div>
+              </div>
+              <button className="icon-btn" onClick={() => setMoreOpen(false)} aria-label="Close menu">
+                <X size={18} />
+              </button>
+            </div>
+            {overflow.map((i) => (
+              <NavLink key={i.to} to={i.to} role="menuitem" className="sheet-item" onClick={() => setMoreOpen(false)}>
+                <i.icon size={19} />
+                {i.label}
+                {!!i.count && <span className="navcount">{i.count}</span>}
+              </NavLink>
+            ))}
+            <button className="sheet-item" role="menuitem" onClick={() => signOut()}>
+              <LogOut size={19} />
+              Sign out
+            </button>
+          </div>
+        </>
+      )}
     </div>
   )
 }

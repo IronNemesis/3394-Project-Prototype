@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { CircleCheck, CircleX, Clock, Info, MapPin, OctagonAlert, TriangleAlert, User, Users, Waves, X } from 'lucide-react'
+import { CircleCheck, CircleX, Clock, Info, MapPin, OctagonAlert, TriangleAlert, Undo2, User, Users, Waves, X } from 'lucide-react'
+import { undoAction } from '../domain/ops'
 import type { Lesson, LessonStatus, Result } from '../domain/types'
 import { fmtDuration, fmtRange } from '../domain/time'
 import { holds, instructorIds, lessonStatus, openCount, userById } from '../domain/rules'
@@ -151,20 +152,31 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /* Toasts */
+interface ToastAction {
+  label: string
+  run: () => void
+}
 interface Toast {
   id: number
   text: string
   error?: boolean
+  action?: ToastAction
 }
-const ToastCtx = createContext<(text: string, error?: boolean) => void>(() => {})
+type Push = (text: string, error?: boolean, action?: ToastAction) => void
+const ToastCtx = createContext<Push>(() => {})
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
-  const push = useCallback((text: string, error?: boolean) => {
-    const id = Date.now() + Math.random()
-    setToasts((t) => [...t, { id, text, error }])
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200)
-  }, [])
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), [])
+  const push = useCallback<Push>(
+    (text, error, action) => {
+      const id = Date.now() + Math.random()
+      setToasts((t) => [...t, { id, text, error, action }])
+      // Leave time to reach the Undo button.
+      setTimeout(() => dismiss(id), action ? 9000 : 4200)
+    },
+    [dismiss],
+  )
   return (
     <ToastCtx.Provider value={push}>
       {children}
@@ -172,7 +184,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.error ? 'error' : ''}`}>
             {t.error ? <CircleX size={17} /> : <CircleCheck size={17} />}
-            <div>{t.text}</div>
+            <div className="flex-1">{t.text}</div>
+            {t.action && (
+              <button
+                className="btn sm"
+                onClick={() => {
+                  dismiss(t.id)
+                  t.action!.run()
+                }}
+              >
+                <Undo2 size={14} /> {t.action.label}
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -181,12 +204,25 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 export const useToast = () => useContext(ToastCtx)
 
-/** Show a Result as a toast. Returns result.ok. */
+/** Show a Result as a toast, with an Undo button when the action can be reversed. Returns result.ok. */
 export function useResultToast() {
   const toast = useToast()
   return (r: Result<unknown>) => {
-    if (r.ok) toast(r.message ?? 'Saved.')
-    else toast(r.error, true)
+    if (r.ok) {
+      const undo = r.undo
+      toast(
+        r.message ?? 'Saved.',
+        false,
+        undo && {
+          label: 'Undo',
+          run: () => {
+            const u = undoAction(undo)
+            if (u.ok) toast(u.message ?? 'Undone.')
+            else toast(u.error, true)
+          },
+        },
+      )
+    } else toast(r.error, true)
     return r.ok
   }
 }

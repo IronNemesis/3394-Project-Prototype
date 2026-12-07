@@ -37,7 +37,7 @@ export default function AvailableLessons() {
           <p>Lessons with no instructor that fit your availability. First to claim it teaches it – claiming counts as accepting.</p>
         </div>
       </div>
-      {r && (r.ok ? <Alert kind="ok">{r.message}</Alert> : <Alert kind="error">{r.error}</Alert>)}
+      {r && !r.ok && <Alert kind="error">{r.error}</Alert>}
       {!me.hasSetAvailability && <Alert kind="warn">Enter your weekly availability first so we can show lessons you're free for.</Alert>}
       <div className="split">
         <div className="card">

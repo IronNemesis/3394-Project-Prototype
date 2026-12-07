@@ -199,6 +199,19 @@ export interface DB {
   seq: number
 }
 
+/** One position change that can be reverted: what it was before, and what it was set to. */
+export interface UndoStep {
+  lessonId: string
+  positionId: string
+  before: Position
+  after: Pick<Position, 'instructorId' | 'state'>
+}
+export interface Undo {
+  kind: 'assign' | 'accept' | 'claim'
+  by: string
+  steps: UndoStep[]
+}
+
 export type Result<T = undefined> =
-  | { ok: true; value: T; message?: string }
+  | { ok: true; value: T; message?: string; undo?: Undo }
   | { ok: false; error: string; code?: string; details?: string[]; conflict?: Lesson; userId?: string }

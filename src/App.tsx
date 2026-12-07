@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { createHashRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import { ToastProvider } from './components/ui'
 import Layout from './components/Layout'
@@ -61,15 +61,20 @@ function Routed() {
   )
 }
 
-export default function App() {
+function Root() {
   return (
-    <HashRouter>
-      <ToastProvider>
-        <AuthProvider>
-          <Routed />
-          <DemoPanel />
-        </AuthProvider>
-      </ToastProvider>
-    </HashRouter>
+    <ToastProvider>
+      <AuthProvider>
+        <Routed />
+        <DemoPanel />
+      </AuthProvider>
+    </ToastProvider>
   )
+}
+
+// A data router (rather than <HashRouter>) so screens can block navigation, e.g. to warn about unsaved changes.
+const router = createHashRouter([{ path: '*', element: <Root /> }])
+
+export default function App() {
+  return <RouterProvider router={router} />
 }

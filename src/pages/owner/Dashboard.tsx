@@ -1,10 +1,13 @@
 // UC-15 View Owner Dashboard
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
+import { CalendarDays, CircleCheck, Hand, Hourglass, Siren, TrendingUp, TriangleAlert, UserCog, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../../domain/store'
 import { activeInstructors, checkFree, freeInstructorsFor, holds, instructorsRequired, isUpcoming, lessonStatus, openCount, withinAvailability } from '../../domain/rules'
-import { DAY, DAY_SHORT, HOUR, addDays, dayKey, fmtDate, fmtDateTime, fmtDuration, fromDayKey, startOfDay } from '../../domain/time'
+import { DAY, DAY_SHORT, HOUR, addDays, dayKey, fmtDate, fmtDateLong, fmtDateTime, fmtDuration, fromDayKey } from '../../domain/time'
 import { Alert, Countdown, Empty, LessonRow } from '../../components/ui'
+import { initials } from '../../components/initials'
 import type { Lesson } from '../../domain/types'
 
 export default function Dashboard() {
@@ -50,22 +53,42 @@ export default function Dashboard() {
   const maxBar = Math.max(1, ...demand.map((x) => Math.max(x.need, x.avail)))
   const focusUser = inst.find((u) => u.id === focus)
 
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
   return (
     <div className="stack">
       <div className="page-head">
         <div>
+          <div className="eyebrow">{fmtDateLong(now)}</div>
           <h1>Dashboard</h1>
           <p>What needs attention, how work is spread, and upcoming demand.</p>
         </div>
-        <Link className="btn primary" to="/assign">
-          Assign lessons{unassigned.length ? ` (${unassigned.length})` : ''}
-        </Link>
+        <div className="page-actions">
+          <Link className="btn" to="/calendar">
+            <CalendarDays size={16} /> Calendar
+          </Link>
+          <Link className="btn primary" to="/assign">
+            <UserCog size={16} /> Assign lessons{unassigned.length ? ` (${unassigned.length})` : ''}
+          </Link>
+        </div>
       </div>
 
-      <div className="card">
+      <div className="kpis">
+        <Kpi label="Need an instructor soon" n={alerts.length} sub={`Starting within ${db.settings.alertWindowHours} h`} icon={Siren} alert={alerts.length > 0} tone="ok" onClick={() => jump('attention')} />
+        <Kpi label="Unassigned" n={unassigned.length} sub="Waiting for you to assign" icon={UserCog} tone="unassigned" onClick={() => nav('/assign')} />
+        <Kpi label="Awaiting acceptance" n={awaiting.length} sub="Assigned, not yet accepted" icon={Hourglass} tone="assigned" onClick={() => jump('awaiting')} />
+        <Kpi label="Open to claim" n={available.length} sub="On the Available list" icon={Hand} tone="available" onClick={() => jump('available')} />
+      </div>
+
+      <div className="card" id="attention">
         <div className="card-head">
-          <h2>⚠️ Needs an instructor soon</h2>
-          <span className="small muted">Alert window: lessons starting within {db.settings.alertWindowHours} hours</span>
+          <div>
+            <h2>
+              <Siren size={17} className={alerts.length ? 'danger' : ''} /> Needs an instructor soon
+            </h2>
+            <div className="sub">Lessons with an open position starting within your {db.settings.alertWindowHours}-hour alert window</div>
+          </div>
+          {alerts.length > 0 && <span className="badge b-red">{alerts.length} to cover</span>}
         </div>
         {alerts.length === 0 ? (
           <Alert kind="ok">All lessons inside the alert window are covered.</Alert>
@@ -80,9 +103,9 @@ export default function Dashboard() {
                   urgent
                   onClick={() => open(l)}
                   extra={
-                    <div className="small" style={{ color: 'var(--danger)', fontWeight: 600 }}>
+                    <span className="text-danger bold">
                       Starts in {fmtDuration(l.start - now)} · {openCount(l)} open position{openCount(l) > 1 ? 's' : ''} · {free === 0 ? 'no instructors free – reschedule with the client' : `${free} instructor${free > 1 ? 's' : ''} free`}
-                    </div>
+                    </span>
                   }
                 />
               )
@@ -92,42 +115,49 @@ export default function Dashboard() {
       </div>
 
       {(review.length > 0 || failed.length > 0) && (
-        <div className="card stack-sm">
-          <h2>Problems to check</h2>
-          {review.map((l) => (
-            <Alert key={l.id} kind="warn">
-              Booking #{l.bookingNumber} ({fmtDate(l.start)}) is missing: {l.missingFields.join(', ')}. <Link to={`/lesson/${l.id}`}>Review</Link>
-            </Alert>
-          ))}
-          {failed.map((l) => (
-            <Alert key={l.id} kind="error">
-              {l.fareHarborNotUpdated ? `FareHarbor not updated for booking #${l.bookingNumber} – make the change in FareHarbor.` : `Notification failed for booking #${l.bookingNumber} – call the instructor.`} <Link to={`/lesson/${l.id}`}>Open</Link>
-            </Alert>
-          ))}
+        <div className="card">
+          <div className="card-head">
+            <h2>
+              <TriangleAlert size={17} /> Problems to check
+            </h2>
+            <span className="count">{review.length + failed.length}</span>
+          </div>
+          <div className="stack-sm">
+            {review.map((l) => (
+              <Alert key={l.id} kind="warn">
+                Booking #{l.bookingNumber} ({fmtDate(l.start)}) is missing: {l.missingFields.join(', ')}. <Link to={`/lesson/${l.id}`}>Review</Link>
+              </Alert>
+            ))}
+            {failed.map((l) => (
+              <Alert key={l.id} kind="error">
+                {l.fareHarborNotUpdated ? `FareHarbor not updated for booking #${l.bookingNumber} – make the change in FareHarbor.` : `Notification failed for booking #${l.bookingNumber} – call the instructor.`} <Link to={`/lesson/${l.id}`}>Open</Link>
+              </Alert>
+            ))}
+          </div>
         </div>
       )}
 
       <div className="grid grid-3">
-        <StatusList title="Unassigned" count={unassigned.length} empty="Nothing to assign.">
+        <StatusList id="unassigned" title="Unassigned" count={unassigned.length} empty="Nothing to assign." icon={UserCog}>
           {unassigned.slice(0, 6).map((l) => (
             <LessonRow key={l.id} lesson={l} onClick={() => nav(`/assign?lesson=${l.id}`)} />
           ))}
         </StatusList>
-        <StatusList title="Awaiting acceptance" count={awaiting.length} empty="No assignments waiting.">
+        <StatusList id="awaiting" title="Awaiting acceptance" count={awaiting.length} empty="No assignments waiting." icon={Hourglass}>
           {awaiting.slice(0, 6).map((l) => (
             <LessonRow
               key={l.id}
               lesson={l}
               onClick={() => open(l)}
               extra={
-                <div className="small">
+                <span className="muted">
                   Deadline in <Countdown to={minDeadline(l)} />
-                </div>
+                </span>
               }
             />
           ))}
         </StatusList>
-        <StatusList title="Available (open to claim)" count={available.length} empty="No open lessons.">
+        <StatusList id="available" title="Open to claim" count={available.length} empty="No open lessons." icon={Hand}>
           {available.slice(0, 6).map((l) => (
             <LessonRow key={l.id} lesson={l} onClick={() => open(l)} />
           ))}
@@ -136,8 +166,15 @@ export default function Dashboard() {
 
       <div className="card">
         <div className="card-head">
-          <h2>Workload and demand</h2>
-          <div className="row">
+          <div>
+            <h2>
+              <TrendingUp size={17} /> Workload and demand
+            </h2>
+            <div className="sub">
+              {fmtDate(rangeStart)} – {fmtDate(rangeEnd - 1)}
+            </div>
+          </div>
+          <div className="row tight end">
             <label className="field">
               From
               <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} />
@@ -148,76 +185,72 @@ export default function Dashboard() {
             </label>
           </div>
         </div>
-        <div className="grid grid-2">
+        <div className="grid grid-2" style={{ gap: 32 }}>
           <div>
-            <h3 className="small muted" style={{ marginBottom: 8 }}>
-              LESSONS PER INSTRUCTOR · click a name for details
-            </h3>
-            <div className="stack-sm">
+            <div className="section-title">Lessons per instructor · click a name for details</div>
+            <div className="bars">
               {workload.map(({ u, n }) => (
-                <button key={u.id} className="row" onClick={() => setFocus(focus === u.id ? '' : u.id)} style={{ border: 0, background: focus === u.id ? 'var(--teal-soft)' : 'transparent', padding: '3px 6px', borderRadius: 6, cursor: 'pointer', textAlign: 'left' }}>
-                  <span style={{ width: 120 }} className="small">
+                <button key={u.id} className={`bar-row ${focus === u.id ? 'on' : ''}`} onClick={() => setFocus(focus === u.id ? '' : u.id)}>
+                  <span className="nowrap" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {u.name}
                   </span>
-                  <span style={{ flex: 1, background: '#eef2f4', borderRadius: 4, height: 14 }}>
-                    <span style={{ display: 'block', width: `${(n / maxLoad) * 100}%`, background: 'var(--teal)', height: 14, borderRadius: 4 }} />
+                  <span className="bar-track">
+                    <span className="bar-fill" style={{ display: 'block', width: `${(n / maxLoad) * 100}%` }} />
                   </span>
-                  <span className="small bold" style={{ width: 24, textAlign: 'right' }}>
-                    {n}
-                  </span>
+                  <span className="n">{n}</span>
                 </button>
               ))}
             </div>
           </div>
           <div>
-            <h3 className="small muted" style={{ marginBottom: 8 }}>
-              INSTRUCTORS NEEDED VS AVAILABLE
-            </h3>
-            <div className="demand" style={{ gridTemplateColumns: `repeat(${Math.min(days.length, 14)}, 1fr)` }}>
+            <div className="section-title">Instructors needed vs available</div>
+            <div className="demand" style={{ gridTemplateColumns: `repeat(${Math.min(days.length, 14)}, minmax(0, 1fr))` }}>
               {demand.slice(0, 14).map((x) => {
                 const short = x.need > x.avail
                 return (
-                  <div key={x.d} className="demand-col" title={`${fmtDate(x.d)}: ${x.need} needed, ${x.avail} available, ${x.lessons} lessons`}>
+                  <div key={x.d} className={`demand-col ${short ? 'short' : ''}`} title={`${fmtDate(x.d)}: ${x.need} needed, ${x.avail} available, ${x.lessons} lessons`}>
                     <div className="demand-bars">
-                      <div className={short ? 'bar-short' : 'bar-need'} style={{ height: `${(x.need / maxBar) * 100}%`, minHeight: 2 }} />
-                      <div className="bar-avail" style={{ height: `${(x.avail / maxBar) * 100}%`, minHeight: 2 }} />
+                      <div className={short ? 'bar-short' : 'bar-need'} style={{ height: `${(x.need / maxBar) * 100}%` }} />
+                      <div className="bar-avail" style={{ height: `${(x.avail / maxBar) * 100}%` }} />
                     </div>
                     <b>
                       {x.need}/{x.avail}
                     </b>
-                    <span className="muted">{DAY_SHORT[new Date(x.d).getDay()]}</span>
-                    <span className="muted">{new Date(x.d).getDate()}</span>
-                    {short && <span className="badge b-red">Short</span>}
+                    <span>{DAY_SHORT[new Date(x.d).getDay()]}</span>
+                    <span>{new Date(x.d).getDate()}</span>
                   </div>
                 )
               })}
             </div>
-            <div className="row tiny muted mt">
+            <div className="legend mt">
               <span>
-                <span className="dot bar-need" /> needed
+                <i className="bar-need" /> Needed
               </span>
               <span>
-                <span className="dot bar-avail" /> available
+                <i className="bar-avail" /> Available
               </span>
               <span>
-                <span className="dot bar-short" /> more needed than available
+                <i className="bar-short" /> More needed than available
               </span>
             </div>
           </div>
         </div>
         {focusUser && (
-          <div className="note mt">
+          <div className="note mt-lg">
             <div className="row">
-              <b>{focusUser.name}</b>
-              <span className="muted small">
-                {focusUser.email} · {focusUser.phone}
-              </span>
-              <button className="btn sm ghost right" onClick={() => setFocus('')}>
-                Close
+              <span className="avatar">{initials(focusUser.name)}</span>
+              <div className="flex-1">
+                <b>{focusUser.name}</b>
+                <div className="tiny muted">
+                  {focusUser.email} · {focusUser.phone}
+                </div>
+              </div>
+              <button className="icon-btn" onClick={() => setFocus('')} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
             <div className="small mt">
-              <b>Weekly availability:</b>{' '}
+              <span className="muted">Weekly availability: </span>
               {focusUser.availability.map((r, i) => (r.length ? `${DAY_SHORT[i]} ${r.map((x) => `${x.start}–${x.end}`).join(', ')}` : null)).filter(Boolean).join(' · ') || 'None entered'}
             </div>
             <div className="lesson-list mt">
@@ -231,8 +264,23 @@ export default function Dashboard() {
           </div>
         )}
       </div>
-      <p className="tiny muted">Updated {fmtDateTime(now)} · start of today {fmtDate(startOfDay(now))}</p>
+      <p className="tiny faint">Updated {fmtDateTime(now)}</p>
     </div>
+  )
+}
+
+function Kpi({ label, n, sub, icon: Icon, tone, alert, onClick }: { label: string; n: number; sub: string; icon: LucideIcon; tone: string; alert?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`kpi ${alert ? 'alert' : ''}`} onClick={onClick}>
+      <span className="kpi-top">
+        {label}
+        <span className={`kpi-ico ${alert ? '' : `t-${tone}`}`}>
+          <Icon size={16} />
+        </span>
+      </span>
+      <span className="kpi-n">{n}</span>
+      <span className="kpi-sub">{sub}</span>
+    </button>
   )
 }
 
@@ -240,14 +288,17 @@ function minDeadline(l: Lesson) {
   return Math.min(...l.positions.filter((p) => p.state === 'assigned').map((p) => p.deadline ?? Infinity))
 }
 
-function StatusList({ title, count, empty, children }: { title: string; count: number; empty: string; children: React.ReactNode }) {
+function StatusList({ id, title, count, empty, icon, children }: { id: string; title: string; count: number; empty: string; icon: LucideIcon; children: ReactNode }) {
+  const Icon = icon
   return (
-    <div className="card" style={{ marginTop: 0 }}>
+    <div className="card" id={id}>
       <div className="card-head">
-        <h2>{title}</h2>
-        <span className="badge b-gray">{count}</span>
+        <h2>
+          <Icon size={17} /> {title}
+        </h2>
+        <span className="count">{count}</span>
       </div>
-      {count === 0 ? <Empty icon="🏖️">{empty}</Empty> : <div className="lesson-list">{children}</div>}
+      {count === 0 ? <Empty icon={CircleCheck}>{empty}</Empty> : <div className="lesson-list">{children}</div>}
     </div>
   )
 }

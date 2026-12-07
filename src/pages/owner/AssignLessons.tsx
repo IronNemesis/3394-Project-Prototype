@@ -1,8 +1,10 @@
 // UC-1 Assign Lesson (Priority – Category C, Matching or allocation)
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowUpRight, CircleCheck, MousePointerClick, Repeat2, TriangleAlert, Undo2, UserCog, Users } from 'lucide-react'
 import { useStore } from '../../domain/store'
 import {
+  acceptanceDeadline,
   activeInstructors,
   checkFree,
   clientNames,
@@ -40,7 +42,7 @@ export default function AssignLessons() {
           <h1>Assign lessons</h1>
           <p>Unassigned lessons, soonest first. Pick one to see suggested instructors.</p>
         </div>
-        <label className="check small">
+        <label className="check">
           <input type="checkbox" checked={includeAvailable} onChange={(e) => setIncludeAvailable(e.target.checked)} />
           Also show Available lessons
         </label>
@@ -48,11 +50,13 @@ export default function AssignLessons() {
       <div className="split">
         <div className="card">
           <div className="card-head">
-            <h2>Unassigned</h2>
-            <span className="badge b-gray">{list.length}</span>
+            <h2>
+              <UserCog size={17} /> {includeAvailable ? 'Needs an instructor' : 'Unassigned'}
+            </h2>
+            <span className="count">{list.length}</span>
           </div>
           {list.length === 0 ? (
-            <Empty icon="🎉">Every lesson has an instructor.</Empty>
+            <Empty icon={CircleCheck}>Every lesson has an instructor.</Empty>
           ) : (
             <div className="lesson-list">
               {list.map((l) => (
@@ -68,7 +72,7 @@ export default function AssignLessons() {
             <Alert kind="warn">That lesson no longer exists.</Alert>
           ) : (
             <div className="card">
-              <Empty icon="👈">Select a lesson to assign it.</Empty>
+              <Empty icon={MousePointerClick}>Select a lesson to see suggested instructors and assign it.</Empty>
             </div>
           )}
         </div>
@@ -130,14 +134,15 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
     )
 
   return (
-    <div className="stack">
+    <div className="detail-grid">
+      <div className="stack">
       <div className="card">
         <div className="card-head">
           <div>
             <h2>
               {lesson.type} · {fmtDate(lesson.start)}
             </h2>
-            <div className="small muted">
+            <div className="sub">
               {fmtRange(lesson.start, lesson.end)} · {lesson.location}
             </div>
           </div>
@@ -145,13 +150,15 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
         </div>
         {changedUnderUs && (
           <Alert kind="warn">
-            This booking was just changed in FareHarbor. The details below are up to date.{' '}
-            <button className="btn sm" onClick={() => setSeenVersion(lesson.version)}>
-              Got it
-            </button>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              This booking was just changed in FareHarbor. The details below are up to date.
+              <button className="btn sm" onClick={() => setSeenVersion(lesson.version)}>
+                Got it
+              </button>
+            </div>
           </Alert>
         )}
-        <dl className="kv mt">
+        <dl className="kv">
           <dt>Booking #</dt>
           <dd>{lesson.bookingNumber}</dd>
           <dt>Group size</dt>
@@ -165,8 +172,14 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
           <dt>Clients</dt>
           <dd>
             {lesson.clients.map((c, i) => (
-              <div key={i}>
-                {c.firstName} {c.lastName} <span className="muted small">· age {c.age ?? 'not provided'} · {c.skillLevel ?? 'skill not provided'}</span>
+              <div key={i} className="client">
+                <span className="initials">{`${c.firstName[0] ?? ''}${c.lastName[0] ?? ''}`.toUpperCase() || '?'}</span>
+                <span>
+                  {c.firstName} {c.lastName}
+                  <div className="tiny">
+                    Age {c.age ?? 'not provided'} · {c.skillLevel ?? 'skill not provided'}
+                  </div>
+                </span>
               </div>
             ))}
           </dd>
@@ -184,11 +197,13 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
 
       {matches.length > 0 && (
         <div className="card stack-sm">
-          <h2>🔁 Possible repeat client</h2>
+          <h2 className="ico-text">
+            <Repeat2 size={17} className="muted" /> Possible repeat client
+          </h2>
           {matches.map((m) => (
             <div key={m.clientName} className="note">
               <b>{m.clientName}</b> matches a past client: {fmtDate(m.lesson.start)} {m.lesson.type} with <b>{m.instructorIds.map((id) => userById(db, id)?.name).join(' & ') || 'no instructor'}</b>.
-              {m.lesson.notes.length > 0 && <div className="small mt">“{m.lesson.notes[m.lesson.notes.length - 1].text}”</div>}
+              {m.lesson.notes.length > 0 && <div className="quote">“{m.lesson.notes[m.lesson.notes.length - 1].text}”</div>}
             </div>
           ))}
           <p className="small muted">Names are matched by first and last name only – confirm it's the same person.</p>
@@ -202,8 +217,13 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
               </button>
             </div>
           ) : (
-            <div className="small">
-              {repeat === 'yes' ? '✅ Confirmed as a repeat client.' : '✖️ Marked as a different person.'}{' '}
+            <div className="stack-sm small">
+              <div className="row tight">
+                <span className={`badge ${repeat === 'yes' ? 'b-Accepted' : 'b-gray'}`}>{repeat === 'yes' ? 'Confirmed repeat client' : 'Marked as a different person'}</span>
+                <button className="btn ghost sm" onClick={() => setRepeat(null)}>
+                  <Undo2 size={14} /> Undo
+                </button>
+              </div>
               {repeat === 'yes' &&
                 previousIds
                   .filter((id) => !suggestions.some((s) => s.user.id === id))
@@ -211,35 +231,35 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
                     const u = userById(db, id)!
                     const why = checkFree(db, u, lesson.start, lesson.end, lesson.id)
                     return (
-                      <div key={id} className="mt">
-                        <Alert kind="warn">Previous instructor {u.name} can't be suggested: {why.ok ? 'already on this lesson.' : why.reason}</Alert>
-                      </div>
+                      <Alert key={id} kind="warn">
+                        Previous instructor {u.name} can't be suggested: {why.ok ? 'already on this lesson.' : why.reason}
+                      </Alert>
                     )
                   })}
-              <button className="btn ghost sm" onClick={() => setRepeat(null)}>
-                Undo
-              </button>
             </div>
           )}
         </div>
       )}
+      </div>
 
       <div className="card stack">
-        <div className="card-head">
-          <h2>Suggested instructors</h2>
+        <div className="card-head" style={{ marginBottom: 0 }}>
+          <div>
+            <h2>
+              <Users size={17} /> Suggested instructors
+            </h2>
+            <div className="sub">Free at this time with no overlapping lesson · lightest week first</div>
+          </div>
           <label className="check small">
             <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
             Pick from all instructors
           </label>
         </div>
-        <p className="small muted" style={{ marginTop: -8 }}>
-          Instructors whose weekly availability covers the lesson and who have no overlapping lesson, with their lessons this week. Lightest week first.
-        </p>
         {suggestions.length === 0 && !showAll ? (
           <div className="stack">
             <Alert kind="warn">No instructors are available at this lesson's time.</Alert>
             <button
-              className="btn navy"
+              className="btn primary"
               onClick={() => {
                 toast(openToAvailable(lesson.id))
                 onDone()
@@ -250,10 +270,10 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
           </div>
         ) : (
           openPositions.map((p, i) => (
-            <div key={p.id} className="pos-box stack-sm">
-              <div className="bold small">
+            <div key={p.id} className="pos-box">
+              <div className="pos-label">
                 Position {lesson.positions.indexOf(p) + 1} of {lesson.positions.length}
-                {p.state === 'available' && <span className="badge b-Available" style={{ marginLeft: 6 }}>currently Available</span>}
+                {p.state === 'available' && <span className="badge b-Available">Currently Available</span>}
               </div>
               {showAll ? (
                 <select value={picks[p.id] ?? ''} onChange={(e) => setPicks({ ...picks, [p.id]: e.target.value })}>
@@ -275,18 +295,20 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
                   return (
                     <label key={s.user.id} className={`suggest ${on ? 'on' : ''}`}>
                       <input type="radio" name={`pos-${i}`} checked={on} onChange={() => setPicks({ ...picks, [p.id]: s.user.id })} />
-                      <div style={{ flex: 1 }}>
-                        <div className="row" style={{ gap: 6 }}>
-                          <b>{s.user.name}</b>
-                          {s.previous && <span className="badge b-teal">Previous instructor</span>}
-                          <span className="badge b-gray">{s.weekCount} lesson{s.weekCount === 1 ? '' : 's'} this week</span>
+                      <div className="flex-1">
+                        <div className="row tight">
+                          <span className="name">{s.user.name}</span>
+                          {s.previous && <span className="badge b-blue">Previous instructor</span>}
+                          <span className="badge b-gray">
+                            {s.weekCount} lesson{s.weekCount === 1 ? '' : 's'} this week
+                          </span>
                         </div>
-                        <div className="tiny muted">
+                        <div className="tiny muted" style={{ marginTop: 2 }}>
                           Prefers {s.user.preferences.ageGroups.join(', ')} · {s.user.preferences.skillLevels.join(', ')} · max {s.user.preferences.maxLessonsPerDay}/day
                         </div>
                         {s.mismatches.map((m) => (
-                          <div key={m} className="tiny" style={{ color: 'var(--warn)' }}>
-                            ⚠ {m}
+                          <div key={m} className="warnline">
+                            <TriangleAlert size={12} /> {m}
                           </div>
                         ))}
                       </div>
@@ -315,7 +337,8 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
         {(suggestions.length > 0 || showAll) && (
           <div className="row">
             <button className="btn primary" disabled={!pickedIds.length || (mismatchNotes.length > 0 && !confirmPrefs)} onClick={submit}>
-              Assign {pickedIds.length > 1 ? `${pickedIds.length} instructors` : ''}
+              <UserCog size={16} />
+              Assign{pickedIds.length > 1 ? ` ${pickedIds.length} instructors` : ''}
             </button>
             {pickedIds.length > 0 && pickedIds.length < openPositions.length && <span className="small muted">{openPositions.length - pickedIds.length} position(s) will stay open.</span>}
             <button
@@ -329,9 +352,13 @@ function AssignPanel({ lesson, onDone }: { lesson: Lesson; onDone: () => void })
             </button>
           </div>
         )}
+        <div className="divider" style={{ margin: 0 }} />
         <p className="tiny muted">
-          After assigning, each instructor is emailed and must accept by {fmtDateTime(Math.max(lesson.start - 24 * 3_600_000, now))} (24 hours before the start) or the lesson is released. Clients: {clientNames(lesson)}.{' '}
-          <Link to={`/lesson/${lesson.id}`}>Full lesson details</Link>
+          After assigning, each instructor is emailed and must accept by {fmtDateTime(acceptanceDeadline(lesson.start, now))}
+          {lesson.start - now > 24 * 3_600_000 ? ' (24 hours before the start)' : ' (late assignment: 2 hours to accept)'} or the lesson is released. Clients: {clientNames(lesson)}.{' '}
+          <Link to={`/lesson/${lesson.id}`} className="ico-text">
+            Full lesson details <ArrowUpRight size={13} />
+          </Link>
         </p>
       </div>
     </div>

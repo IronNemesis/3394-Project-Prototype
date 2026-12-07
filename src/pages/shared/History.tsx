@@ -1,6 +1,7 @@
 // UC-13 View Lesson History (and entry point for UC-14 Edit Lesson History)
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { NotebookPen, SearchX } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { clientNames, holds, instructorIds, lessonStatus, userById } from '../../domain/rules'
@@ -41,7 +42,7 @@ export default function History() {
           <p>{isOwner ? 'All past lessons. Open one to see notes or correct the record.' : 'Lessons you have taught.'}</p>
         </div>
       </div>
-      <div className="card row" style={{ alignItems: 'flex-end' }}>
+      <div className="card row end">
         <label className="field">
           From
           <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} disabled={!!searching} />
@@ -72,9 +73,9 @@ export default function History() {
         </label>
       </div>
       {searching && <Alert kind="info">Showing every past lesson with a client named “{`${first} ${last}`.trim()}”. Matches use first and last name only, so check it's the same person.</Alert>}
-      <div className="card scroll-x">
+      <div className="card flush scroll-x">
         {list.length === 0 ? (
-          <Empty icon="🔎">No lessons match.</Empty>
+          <Empty icon={SearchX}>No lessons match.</Empty>
         ) : (
           <table className="tbl">
             <thead>
@@ -90,19 +91,27 @@ export default function History() {
             </thead>
             <tbody>
               {list.map((l) => (
-                <tr key={l.id} className="click" onClick={() => nav(`/lesson/${l.id}`)}>
-                  <td className="nowrap">
+                <tr key={l.id} className="click" onClick={() => nav(`/lesson/${l.id}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && nav(`/lesson/${l.id}`)}>
+                  <td className="nowrap bold">
                     {fmtDate(l.start)}
                     <div className="tiny muted">{fmtTime(l.start)}</div>
                   </td>
-                  <td>{l.type}</td>
+                  <td className="nowrap">{l.type}</td>
                   <td>
                     {l.groupSize}
                     {l.actualStudents != null && l.actualStudents !== l.groupSize && <span className="tiny muted"> (actual {l.actualStudents})</span>}
                   </td>
                   <td>{nameOf(l) || <span className="badge b-red">None</span>}</td>
                   {isOwner && <td className="small">{clientNames(l)}</td>}
-                  <td>{l.notes.length ? '📝 ' + l.notes.length : <span className="muted">—</span>}</td>
+                  <td>
+                    {l.notes.length ? (
+                      <span className="ico-text muted">
+                        <NotebookPen size={14} /> {l.notes.length}
+                      </span>
+                    ) : (
+                      <span className="faint">—</span>
+                    )}
+                  </td>
                   <td>
                     <StatusBadge status={lessonStatus(l, now)} />
                   </td>

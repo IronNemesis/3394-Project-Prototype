@@ -1,6 +1,7 @@
 // Prototype-only controls: stand in for FareHarbor, the email system, and the passage of time.
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ArrowRight, CalendarClock, Dices, FastForward, FlaskConical, Inbox, Trash2, Users, X } from 'lucide-react'
 import { freshSeed, useStore } from '../domain/store'
 import {
   advanceClock,
@@ -93,17 +94,22 @@ export default function DemoPanel() {
   return (
     <>
       <button className="demo-fab" onClick={() => setOpen(true)} title="Prototype demo controls">
-        🧪 Demo
+        <FlaskConical size={16} /> Demo
       </button>
       {open && (
         <>
           <div className="drawer-bg" onClick={() => setOpen(false)} />
           <aside className="drawer" aria-label="Demo controls">
             <div className="drawer-head">
-              <b>🧪 Demo controls</b>
-              <span className="tiny">Stand-ins for FareHarbor, email, and time</span>
-              <button className="btn sm right" onClick={() => setOpen(false)}>
-                Close
+              <span className="tag">
+                <FlaskConical size={17} />
+              </span>
+              <div className="flex-1">
+                <b>Demo controls</b>
+                <span>Stand-ins for FareHarbor, email, and time</span>
+              </div>
+              <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close demo controls">
+                <X size={17} />
               </button>
             </div>
             <div className="drawer-body stack">
@@ -150,8 +156,8 @@ function TimeTab() {
   return (
     <div className="stack">
       <div className="card">
-        <div className="small muted">Simulated current time</div>
-        <div className="bold" style={{ fontSize: '1.2rem' }}>
+        <div className="section-title" style={{ marginBottom: 4 }}>Simulated current time</div>
+        <div className="num" style={{ fontSize: '1.35rem', fontWeight: 700, letterSpacing: '-0.02em' }}>
           {fmtDateTime(now)}
         </div>
         <div className="tiny muted">{db.demo.clockOffset ? `${fmtDuration(db.demo.clockOffset)} ahead of real time` : 'Matches real time'}</div>
@@ -163,10 +169,10 @@ function TimeTab() {
         </div>
         <div className="stack-sm mt">
           <button className="btn sm" disabled={!nextDeadline} onClick={() => advanceClock(nextDeadline! - now + 60_000)}>
-            ⏩ Jump past next acceptance deadline {nextDeadline ? `(${fmtDateTime(nextDeadline)})` : '(none)'}
+            <FastForward size={14} /> Jump past next acceptance deadline {nextDeadline ? `(${fmtDateTime(nextDeadline)})` : '(none)'}
           </button>
           <button className="btn sm" disabled={!nextAlert} onClick={() => advanceClock(nextAlert! - now + 60_000)}>
-            ⏩ Jump to next owner alert {nextAlert ? `(${fmtDateTime(nextAlert)})` : '(none)'}
+            <FastForward size={14} /> Jump to next owner alert {nextAlert ? `(${fmtDateTime(nextAlert)})` : '(none)'}
           </button>
         </div>
         <p className="tiny muted mt">
@@ -241,9 +247,15 @@ function FareHarborTab() {
       />
       {mode === 'new' && (
         <div className="row">
-          <button className="btn sm" onClick={() => setForm(blankForm(now))}>🎲 Random booking</button>
-          <button className="btn sm" onClick={late}>⏰ Late booking (under 24h)</button>
-          <button className="btn sm" onClick={() => setForm({ ...blankForm(now), clients: randomClients(8), type: 'Private Group' })}>👥 Group of 8</button>
+          <button className="btn sm" onClick={() => setForm(blankForm(now))}>
+            <Dices size={14} /> Random booking
+          </button>
+          <button className="btn sm" onClick={late}>
+            <CalendarClock size={14} /> Late booking (under 24h)
+          </button>
+          <button className="btn sm" onClick={() => setForm({ ...blankForm(now), clients: randomClients(8), type: 'Private Group' })}>
+            <Users size={14} /> Group of 8
+          </button>
         </div>
       )}
       {mode === 'change' && (
@@ -291,7 +303,7 @@ function FareHarborTab() {
       <label className="field">
         Clients – one per line: First Last, age, skill
         <textarea value={form.clients} onChange={(e) => set('clients', e.target.value)} rows={4} />
-        <span className="tiny">Group size = {Number(form.groupSize) || parseClients(form.clients).length} · tip: reuse a past client's name (e.g. “Ava Martinez”) to see repeat-client matching.</span>
+        <span className="hint">Group size = {Number(form.groupSize) || parseClients(form.clients).length} · tip: reuse a past client's name (e.g. “Ava Martinez”) to see repeat-client matching.</span>
       </label>
       <label className="field">
         Customer notes
@@ -343,16 +355,25 @@ function OutboxTab({ onNavigate }: { onNavigate: () => void }) {
             </option>
           ))}
         </select>
-        <button className="btn sm" onClick={clearOutbox}>Clear</button>
+        <button className="btn sm" onClick={clearOutbox} disabled={!db.emails.length}>
+          <Trash2 size={14} /> Clear
+        </button>
       </div>
       <p className="tiny muted">Every email the system sends lands here instead of a real inbox. Click one to read it.</p>
-      {list.length === 0 && <div className="empty">No emails yet.</div>}
+      {list.length === 0 && (
+        <div className="empty">
+          <div className="ring">
+            <Inbox size={20} />
+          </div>
+          No emails yet.
+        </div>
+      )}
       {list.slice(0, 120).map((e) => (
-        <div key={e.id} className={`email ${e.delivered ? '' : 'failed'} ${openId === e.id ? 'open' : ''}`} onClick={() => setOpenId(openId === e.id ? null : e.id)} style={{ cursor: 'pointer' }}>
-          <div className="row" style={{ gap: 6 }}>
-            <div className="to">
-              To {e.toName} · {fmtDateTime(e.at)}
-            </div>
+        <div key={e.id} className={`email ${e.delivered ? '' : 'failed'} ${openId === e.id ? 'open' : ''}`} onClick={() => setOpenId(openId === e.id ? null : e.id)}>
+          <div className="top">
+            <span>
+              To <b style={{ color: 'var(--text-2)' }}>{e.toName}</b> · {fmtDateTime(e.at)}
+            </span>
             {!e.delivered && <span className="badge b-red right">Not delivered</span>}
           </div>
           <div className="subj">{e.subject}</div>
@@ -366,7 +387,7 @@ function OutboxTab({ onNavigate }: { onNavigate: () => void }) {
                 nav(e.link!.path)
               }}
             >
-              {e.link.label} →
+              {e.link.label} <ArrowRight size={14} />
             </button>
           )}
         </div>

@@ -1,11 +1,12 @@
 // UC-7 Accept Assigned Lesson
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, CalendarDays, Check, CheckCheck, CircleCheck, Inbox, Palmtree, Sun, Users } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { holds, instructorIds, userById } from '../../domain/rules'
 import { acceptAll, acceptLesson } from '../../domain/ops'
-import { DAY, dayKey, fmtDate, fmtDateTime, fmtRange } from '../../domain/time'
+import { DAY, dayKey, fmtDate, fmtDateLong, fmtDateTime, fmtRange } from '../../domain/time'
 import { Alert, Countdown, Empty, LessonRow, useResultToast, revealDetail } from '../../components/ui'
 import type { Lesson, Result } from '../../domain/types'
 
@@ -32,16 +33,24 @@ export default function Awaiting() {
     <div className="stack">
       <div className="page-head">
         <div>
-          <h1>Hi {me.name.split(' ')[0]} 👋</h1>
+          <div className="eyebrow">{fmtDateLong(now)}</div>
+          <h1>Hi {me.name.split(' ')[0]}</h1>
           <p>Accept your assigned lessons at least 24 hours before they start, or they are offered to other instructors.</p>
         </div>
         {awaiting.length > 1 && (
           <button className="btn primary" onClick={() => (toast(acceptAll(me.id)), setSel(null))}>
-            Accept all ({awaiting.length})
+            <CheckCheck size={16} /> Accept all ({awaiting.length})
           </button>
         )}
       </div>
-      {r && !r.ok && <Alert kind="error">{r.error}{r.code === 'released' && <> <Link to="/available">See Available lessons you're free for →</Link></>}</Alert>}
+      {r && !r.ok && <Alert kind="error">{r.error}{r.code === 'released' && (
+            <>
+              {' '}
+              <Link to="/available" className="ico-text">
+                See Available lessons you're free for <ArrowRight size={13} />
+              </Link>
+            </>
+          )}</Alert>}
       {released.map((l) => (
         <Alert key={l.id} kind="warn">
           Your {fmtDate(l.start)} {l.type} was {l.releases.find((x) => x.instructorId === me.id)!.reason === 'Not accepted in time' ? 'released because it was not accepted 24 hours ahead' : 'removed from your schedule'}.
@@ -50,11 +59,13 @@ export default function Awaiting() {
       <div className="split">
         <div className="card">
           <div className="card-head">
-            <h2>Awaiting your acceptance</h2>
-            <span className="badge b-gray">{awaiting.length}</span>
+            <h2>
+              <Inbox size={17} /> Awaiting your acceptance
+            </h2>
+            <span className="count">{awaiting.length}</span>
           </div>
           {awaiting.length === 0 ? (
-            <Empty icon="🤙">Nothing waiting – you're all caught up.</Empty>
+            <Empty icon={CircleCheck}>Nothing waiting – you're all caught up.</Empty>
           ) : (
             <div className="lesson-list">
               {awaiting.map((l) => (
@@ -64,9 +75,9 @@ export default function Awaiting() {
                   selected={l.id === sel}
                   onClick={() => (setSel(l.id), revealDetail())}
                   extra={
-                    <div className="small">
+                    <span className="muted">
                       Accept within <Countdown to={myPos(l)!.deadline!} />
-                    </div>
+                    </span>
                   }
                 />
               ))}
@@ -88,11 +99,15 @@ export default function Awaiting() {
             />
           ) : (
             <div className="card">
-              <h2>Your next lessons</h2>
+              <div className="card-head">
+                <h2>
+                  <CalendarDays size={17} /> Your next lessons
+                </h2>
+              </div>
               {next.length === 0 ? (
-                <Empty icon="🏖️">No accepted lessons coming up.</Empty>
+                <Empty icon={Palmtree}>No accepted lessons coming up.</Empty>
               ) : (
-                <div className="lesson-list mt">
+                <div className="lesson-list">
                   {next.map((l) => (
                     <LessonRow key={l.id} lesson={l} me={me.id} onClick={() => nav(`/lesson/${l.id}`)} />
                   ))}
@@ -100,10 +115,10 @@ export default function Awaiting() {
               )}
               <div className="row mt">
                 <Link className="btn" to="/calendar">
-                  Calendar
+                  <CalendarDays size={16} /> Calendar
                 </Link>
                 <Link className="btn" to={`/day/${dayKey(now)}`}>
-                  Today's schedule
+                  <Sun size={16} /> Today's schedule
                 </Link>
               </div>
             </div>
@@ -127,7 +142,7 @@ function AcceptPanel({ lesson, onAccept }: { lesson: Lesson; onAccept: () => voi
         <h2>
           {lesson.type} · {fmtDate(lesson.start)}
         </h2>
-        <div className="small muted">
+        <div className="sub small muted">
           {fmtRange(lesson.start, lesson.end)} · {lesson.location}
         </div>
       </div>
@@ -153,8 +168,14 @@ function AcceptPanel({ lesson, onAccept }: { lesson: Lesson; onAccept: () => voi
         <dt>Clients</dt>
         <dd>
           {lesson.clients.map((c, i) => (
-            <div key={i}>
-              {c.firstName} {c.lastName} <span className="muted small">· age {c.age ?? '—'} · {c.skillLevel ?? '—'}</span>
+            <div key={i} className="client">
+              <span className="initials">{`${c.firstName[0] ?? ''}${c.lastName[0] ?? ''}`.toUpperCase() || '?'}</span>
+              <span>
+                {c.firstName} {c.lastName}
+                <div className="tiny">
+                  Age {c.age ?? '—'} · {c.skillLevel ?? '—'}
+                </div>
+              </span>
             </div>
           ))}
         </dd>
@@ -166,11 +187,11 @@ function AcceptPanel({ lesson, onAccept }: { lesson: Lesson; onAccept: () => voi
         <dd>{sameDay.length ? sameDay.map((l) => `${fmtRange(l.start, l.end)} ${l.type}`).join(' · ') : <span className="muted">None</span>}</dd>
       </dl>
       <div className="row">
-        <button className="btn primary" onClick={onAccept}>
-          ✓ Accept lesson
+        <button className="btn primary lg" onClick={onAccept}>
+          <Check size={17} /> Accept lesson
         </button>
-        <Link className="btn" to={`/day/${dayKey(lesson.start)}`}>
-          Who's working that day?
+        <Link className="btn lg" to={`/day/${dayKey(lesson.start)}`}>
+          <Users size={16} /> Who's working that day?
         </Link>
       </div>
       <p className="tiny muted">Assigned lessons can't be declined. If you can't make it, call Justin – he'll record a call-out and find coverage.</p>

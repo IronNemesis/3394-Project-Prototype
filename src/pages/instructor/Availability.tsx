@@ -1,11 +1,12 @@
 // UC-11 Edit Availability and Preferences
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { Copy, Plus, Save, SlidersHorizontal, Clock, X } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { saveAvailability, validateAvailability } from '../../domain/ops'
 import { AGE_GROUPS, SKILL_LEVELS, type Preferences, type WeeklyAvailability } from '../../domain/types'
-import { DAY_NAMES, DAY_SHORT } from '../../domain/time'
+import { DAY_NAMES, DAY_SHORT, hmToMin } from '../../domain/time'
 import { Alert, LessonRow, useResultToast } from '../../components/ui'
 
 // Show Monday first.
@@ -59,7 +60,7 @@ export default function Availability() {
           <p>The hours you can teach each week. The owner's suggestions and your Available lessons use these.</p>
         </div>
         <button className="btn primary" onClick={save}>
-          Save
+          <Save size={16} /> Save changes
         </button>
       </div>
       {!me.hasSetAvailability && <Alert kind="info">Welcome! Enter the hours you can teach each week, then save. You can change them any time.</Alert>}
@@ -83,35 +84,43 @@ export default function Availability() {
           </div>
         </div>
       )}
-      <div className="grid grid-2" style={{ alignItems: 'start' }}>
+      <div className="grid grid-2-1">
         <div className="card">
-          <h2>Weekly hours</h2>
+          <div className="card-head" style={{ marginBottom: 4 }}>
+            <h2>
+              <Clock size={17} /> Weekly hours
+            </h2>
+          </div>
           {ORDER.map((d) => (
             <div key={d} className="avail-row">
               <div>
-                <div className="bold">{DAY_NAMES[d]}</div>
-                <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => (setCopyFrom(d), setCopyTo([]))} disabled={!av[d].length}>
-                  Copy to…
+                <div className="day">{DAY_NAMES[d]}</div>
+                <button className="btn ghost sm" style={{ paddingLeft: 0, marginTop: 4 }} onClick={() => (setCopyFrom(d), setCopyTo([]))} disabled={!av[d].length}>
+                  <Copy size={13} /> Copy to…
                 </button>
               </div>
               <div>
-                {av[d].length === 0 && <div className="small muted" style={{ marginBottom: 6 }}>Not available</div>}
+                {av[d].length === 0 && (
+                  <div className="small faint" style={{ margin: '7px 0 10px' }}>
+                    Not available
+                  </div>
+                )}
                 {av[d].map((r, i) => (
                   <div key={i} className="range">
                     <input type="time" step={900} value={r.start} onChange={(e) => setRange(d, i, 'start', e.target.value)} aria-label={`${DAY_NAMES[d]} start`} />
-                    <span>to</span>
+                    <span className="muted small">to</span>
                     <input type="time" step={900} value={r.end} onChange={(e) => setRange(d, i, 'end', e.target.value)} aria-label={`${DAY_NAMES[d]} end`} />
-                    <button className="btn ghost sm" onClick={() => removeRange(d, i)} aria-label="Remove">
-                      ✕
+                    <button className="icon-btn" onClick={() => removeRange(d, i)} aria-label={`Remove ${DAY_NAMES[d]} hours`}>
+                      <X size={15} />
                     </button>
                   </div>
                 ))}
                 <button className="btn sm" onClick={() => addRange(d)}>
-                  + Add hours
+                  <Plus size={14} /> Add hours
                 </button>
                 {copyFrom === d && (
                   <div className="note mt stack-sm">
-                    <div className="small bold">Copy {DAY_NAMES[d]}'s hours to:</div>
+                    <div className="small bold">Copy {DAY_NAMES[d]}’s hours to:</div>
                     <div className="chips">
                       {ORDER.filter((x) => x !== d).map((x) => (
                         <button key={x} className={`chip-toggle ${copyTo.includes(x) ? 'on' : ''}`} onClick={() => setCopyTo(toggle(copyTo, x))}>
@@ -133,13 +142,27 @@ export default function Availability() {
             </div>
           ))}
         </div>
+        <div className="stack">
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <h2>Week at a glance</h2>
+              <div className="sub">6 am – 8 pm · updates as you edit</div>
+            </div>
+          </div>
+          <WeekViz av={av} />
+        </div>
         <div className="card stack">
-          <h2>Preferences</h2>
-          <p className="small muted" style={{ marginTop: -8 }}>
-            Used for suggestions only – you may still be assigned lessons outside them.
-          </p>
+          <div>
+            <h2 className="ico-text">
+              <SlidersHorizontal size={17} className="muted" /> Preferences
+            </h2>
+            <p className="small muted" style={{ marginTop: 4 }}>
+              Used for suggestions only – you may still be assigned lessons outside them.
+            </p>
+          </div>
           <div className="stack-sm">
-            <div className="small bold muted">Age groups</div>
+            <div className="section-title" style={{ marginBottom: 0 }}>Age groups</div>
             <div className="chips">
               {AGE_GROUPS.map((g) => (
                 <button key={g} className={`chip-toggle ${prefs.ageGroups.includes(g) ? 'on' : ''}`} onClick={() => setPrefs({ ...prefs, ageGroups: toggle(prefs.ageGroups, g) })}>
@@ -149,7 +172,7 @@ export default function Availability() {
             </div>
           </div>
           <div className="stack-sm">
-            <div className="small bold muted">Skill levels</div>
+            <div className="section-title" style={{ marginBottom: 0 }}>Skill levels</div>
             <div className="chips">
               {SKILL_LEVELS.map((s) => (
                 <button key={s} className={`chip-toggle ${prefs.skillLevels.includes(s) ? 'on' : ''}`} onClick={() => setPrefs({ ...prefs, skillLevels: toggle(prefs.skillLevels, s) })}>
@@ -163,10 +186,46 @@ export default function Availability() {
             <input type="number" min={1} step={1} value={maxText} onChange={(e) => setMaxText(e.target.value)} />
           </label>
           <button className="btn primary" onClick={save}>
-            Save availability & preferences
+            <Save size={16} /> Save availability & preferences
           </button>
         </div>
+        </div>
       </div>
+    </div>
+  )
+}
+
+const VIZ_FROM = 6 * 60
+const VIZ_TO = 20 * 60
+
+function WeekViz({ av }: { av: WeeklyAvailability }) {
+  const pct = (m: number) => ((Math.min(Math.max(m, VIZ_FROM), VIZ_TO) - VIZ_FROM) / (VIZ_TO - VIZ_FROM)) * 100
+  return (
+    <div className="week-viz">
+      <div />
+      {ORDER.map((d) => (
+        <div key={d} className="lbl">
+          {DAY_SHORT[d]}
+        </div>
+      ))}
+      <div className="hrs">
+        {[6, 9, 12, 15, 18].map((h) => (
+          <span key={h} style={{ top: `${pct(h * 60)}%` }}>
+            {h > 12 ? h - 12 : h}
+            {h >= 12 ? 'p' : 'a'}
+          </span>
+        ))}
+      </div>
+      {ORDER.map((d) => (
+        <div key={d} className="col">
+          {av[d].map((r, i) => {
+            const a = hmToMin(r.start)
+            const b = hmToMin(r.end)
+            if (!(b > a) || Number.isNaN(a) || Number.isNaN(b)) return null
+            return <i key={i} style={{ top: `${pct(a)}%`, height: `${Math.max(pct(b) - pct(a), 0)}%` }} title={`${r.start}–${r.end}`} />
+          })}
+        </div>
+      ))}
     </div>
   )
 }

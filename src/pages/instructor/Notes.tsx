@@ -1,6 +1,7 @@
 // UC-12 Log Lesson Notes
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { MousePointerClick, NotebookPen } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { holds } from '../../domain/rules'
@@ -26,11 +27,16 @@ export default function Notes() {
       </div>
       <div className="split">
         <div className="card">
-          <h2>Lessons you've taught</h2>
+          <div className="card-head">
+            <h2>
+              <NotebookPen size={17} /> Lessons you've taught
+            </h2>
+            <span className="count">{lessons.length}</span>
+          </div>
           {lessons.length === 0 ? (
             <Empty>No lessons have started yet.</Empty>
           ) : (
-            <div className="lesson-list mt">
+            <div className="lesson-list">
               {lessons.map((l) => {
                 const mine = l.notes.some((n) => n.authorId === me.id)
                 return <LessonRow key={l.id} lesson={l} selected={l.id === sel} onClick={() => (setParams({ lesson: l.id }), revealDetail())} extra={mine ? <span className="badge b-Accepted">Notes logged</span> : <span className="badge b-Unassigned">No notes yet</span>} />
@@ -38,7 +44,15 @@ export default function Notes() {
             </div>
           )}
         </div>
-        <div id="detail">{selected ? <NoteForm key={selected.id} lesson={selected} /> : <div className="card"><Empty icon="📝">Pick a lesson to add notes.</Empty></div>}</div>
+        <div id="detail">
+          {selected ? (
+            <NoteForm key={selected.id} lesson={selected} />
+          ) : (
+            <div className="card">
+              <Empty icon={MousePointerClick}>Pick a lesson to add notes.</Empty>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -63,7 +77,7 @@ function NoteForm({ lesson }: { lesson: Lesson }) {
         <h2>
           {lesson.type} · {fmtDate(lesson.start)}
         </h2>
-        <div className="small muted">
+        <div className="sub small muted">
           Booked for {lesson.groupSize} · {lesson.clients.map((c) => c.firstName).join(', ')}
         </div>
       </div>
@@ -77,16 +91,18 @@ function NoteForm({ lesson }: { lesson: Lesson }) {
         <input type="number" min={0} step={1} value={actual} onChange={(e) => setActual(e.target.value)} />
       </label>
       {r && !r.ok && <Alert kind="error">{r.error}</Alert>}
-      <button className="btn primary" onClick={save}>
-        {mine ? 'Update notes' : 'Save notes'}
-      </button>
+      <div>
+        <button className="btn primary" onClick={save}>
+          {mine ? 'Update notes' : 'Save notes'}
+        </button>
+      </div>
       {others.length > 0 && (
         <div className="stack-sm">
-          <div className="small bold muted">Other notes on this lesson</div>
+          <div className="section-title">Other notes on this lesson</div>
           {others.map((n) => (
             <div key={n.id} className="note">
               {n.text}
-              <div className="tiny muted mt">{fmtDateTime(n.at)}</div>
+              <div className="by">{fmtDateTime(n.at)}</div>
             </div>
           ))}
         </div>

@@ -14,13 +14,16 @@ either accepted by an instructor or flagged for the owner before the client arri
    - **Kai, Maya, Jordan, Sofia, Liam, Noah, Ella, Marcus** – instructors
 2. Open a **second browser tab** and sign in as someone else. Both tabs share the same data and update live,
    so you can assign as the owner in one tab and accept/claim as an instructor in the other.
-3. Use the yellow **🧪 Demo** button (bottom-right) to play the parts the prototype can't really do:
+3. Use the **Demo** button (bottom-right, flask icon) to play the parts the prototype can't really do:
    - **Clock** – move time forward (+1h / +6h / +1 day, or jump past the next acceptance deadline) to trigger the
      24-hour release and the owner's alert. You can also pause the scheduled check.
    - **FareHarbor** – send a new booking (random, late, group of 8, or unreadable), change a booking, or cancel one.
      Toggle "API unavailable" to see the email fallback and the "FareHarbor not updated" warning.
    - **Email outbox** – every email the system sends. Invitation and password-reset emails have working links.
    - **Settings** – owner alert window, make a person's email bounce (Notification failed), reset all demo data.
+
+Light and dark themes: use the sun/moon button in the top bar (or on the sign-in screen). The app follows your
+system setting until you pick one.
 
 ### Suggested walkthrough of the four priority use cases
 

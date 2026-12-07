@@ -2,7 +2,9 @@
 // UC-16 Cancel or Reschedule Lesson, UC-14 Edit Lesson History, and reviewing an incomplete booking.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Ban, CalendarClock, CalendarDays, Check, FileText, Hand, History, NotebookPen, Pencil, Plus, Repeat2, UserCog, UserMinus, Users, X } from 'lucide-react'
 import { useMe } from '../../auth'
+import { initials } from '../../components/initials'
 import { useStore } from '../../domain/store'
 import { checkFree, holds, instructorIds, instructors, isOpen, lessonStatus, repeatClientMatches, userById } from '../../domain/rules'
 import { acceptLesson, cancelLesson, editLessonRecord, markReviewed, openToAvailable, removeFromLesson, rescheduleLesson } from '../../domain/ops'
@@ -31,21 +33,74 @@ export default function LessonDetails() {
   const matches = isOwner ? repeatClientMatches(db, lesson) : []
   const freeForMe = !isOwner && lesson.positions.some((p) => p.state === 'available') && checkFree(db, me, lesson.start, lesson.end, lesson.id).ok && !mine
 
+  const kind = lesson.type === 'Group Lesson' ? 'Public group' : lesson.type === 'Kayak Tour' ? 'Tour' : 'Private'
+  const ownerCanChange = isOwner && !past && !lesson.cancelled
+
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <button className="btn ghost sm" style={{ paddingLeft: 0 }} onClick={() => nav(-1)}>
-            ← Back
-          </button>
-          <h1 className="mt">
-            {lesson.type}
-          </h1>
-          <p>
-            {fmtDateLong(lesson.start)} · {fmtRange(lesson.start, lesson.end)}
-          </p>
+      <div>
+        <button className="back" onClick={() => nav(-1)}>
+          <ArrowLeft size={15} /> Back
+        </button>
+        <div className="page-head" style={{ marginBottom: 0 }}>
+          <div>
+            <div className="row tight" style={{ marginBottom: 6 }}>
+              <StatusBadge status={status} />
+              <span className="badge b-gray">{kind}</span>
+              {mine && <span className="badge b-mine">You're teaching</span>}
+            </div>
+            <h1>{lesson.type}</h1>
+            <p>
+              {fmtDateLong(lesson.start)} · {fmtRange(lesson.start, lesson.end)}
+              {lesson.location ? ` · ${lesson.location}` : ''}
+            </p>
+          </div>
+          <div className="page-actions">
+            {ownerCanChange && lesson.positions.some(isOpen) && lesson.missingFields.length === 0 && (
+              <Link className="btn primary" to={`/assign?lesson=${lesson.id}`}>
+                <UserCog size={16} /> Assign instructor
+              </Link>
+            )}
+            {ownerCanChange && lesson.positions.some((p) => p.state === 'unassigned') && lesson.missingFields.length === 0 && (
+              <button className="btn" onClick={() => toast(openToAvailable(lesson.id))}>
+                <Hand size={16} /> Open to Available
+              </button>
+            )}
+            {ownerCanChange && (
+              <>
+                <button className="btn" onClick={() => setModal('reschedule')}>
+                  <CalendarClock size={16} /> Reschedule
+                </button>
+                <button className="btn danger" onClick={() => setModal('cancel')}>
+                  <Ban size={16} /> Cancel lesson
+                </button>
+              </>
+            )}
+            {isOwner && past && (
+              <button className="btn" onClick={() => setModal('edit')}>
+                <Pencil size={16} /> Edit lesson record
+              </button>
+            )}
+            {!isOwner && myPos?.state === 'assigned' && !lesson.cancelled && (
+              <button className="btn primary" onClick={() => toast(acceptLesson(lesson.id, me.id))}>
+                <Check size={16} /> Accept lesson
+              </button>
+            )}
+            {freeForMe && (
+              <Link className="btn primary" to="/available">
+                <Hand size={16} /> Claim in Available lessons
+              </Link>
+            )}
+            {!isOwner && past && mine && !lesson.cancelled && (
+              <Link className="btn" to={`/notes?lesson=${lesson.id}`}>
+                <NotebookPen size={16} /> Log lesson notes
+              </Link>
+            )}
+            <Link className="btn ghost" to={`/day/${dayKey(lesson.start)}`}>
+              <CalendarDays size={16} /> Daily schedule
+            </Link>
+          </div>
         </div>
-        <StatusBadge status={status} />
       </div>
 
       {lesson.cancelled && (
@@ -59,7 +114,7 @@ export default function LessonDetails() {
           {isOwner && (
             <div className="mt">
               <button className="btn sm" onClick={() => toast(markReviewed(lesson.id))}>
-                Mark reviewed
+                <Check size={14} /> Mark reviewed
               </button>
             </div>
           )}
@@ -67,184 +122,177 @@ export default function LessonDetails() {
       )}
       {isOwner && lesson.fareHarborNotUpdated && <Alert kind="error">FareHarbor not updated – make this change in FareHarbor yourself.</Alert>}
 
-      <div className="grid grid-2" style={{ alignItems: 'start' }}>
-        <div className="card">
-          <h2>Booking</h2>
-          <dl className="kv mt">
-            <dt>Date</dt>
-            <dd>{fmtDate(lesson.start)}</dd>
-            <dt>Time</dt>
-            <dd>{fmtRange(lesson.start, lesson.end)}</dd>
-            <dt>Lesson type</dt>
-            <dd>
-              {lesson.type} <span className="muted small">({lesson.type === 'Group Lesson' ? 'public group' : lesson.type === 'Kayak Tour' ? 'tour' : 'private'})</span>
-            </dd>
-            <dt>Group size</dt>
-            <dd>
-              {lesson.groupSize}
-              {lesson.actualStudents != null && <span className="muted small"> · actual {lesson.actualStudents}</span>}
-            </dd>
-            <dt>Meeting location</dt>
-            <dd>{lesson.location || NP}</dd>
-            <dt>Clients</dt>
-            <dd>
-              {lesson.clients.length
-                ? lesson.clients.map((c, i) => (
-                    <div key={i}>
-                      {c.firstName} {c.lastName}{' '}
-                      <span className="muted small">
-                        · age {c.age ?? 'not provided'} · {c.skillLevel ?? 'skill not provided'}
-                      </span>
-                    </div>
-                  ))
-                : NP}
-            </dd>
-            <dt>Customer notes</dt>
-            <dd>{lesson.customerNotes || <span className="muted">None</span>}</dd>
-            {isOwner && (
-              <>
-                <dt>Contact</dt>
-                <dd>{lesson.contact && lesson.contact.name ? `${lesson.contact.name} · ${lesson.contact.phone} · ${lesson.contact.email}` : NP}</dd>
-                <dt>FareHarbor #</dt>
-                <dd>
-                  {lesson.bookingNumber} <span className="muted small">· via {lesson.source}</span>
-                </dd>
-              </>
-            )}
-          </dl>
-          {!isOwner && <p className="tiny muted mt">Client contact details are only visible to the owner.</p>}
-        </div>
-
+      <div className="grid grid-2-1">
         <div className="stack">
-          <div className="card stack-sm">
-            <h2>Instructors</h2>
-            {lesson.positions.map((p, i) => {
-              const u = userById(db, p.instructorId)
-              return (
-                <div key={p.id} className="row note">
-                  <span className="small muted">#{i + 1}</span>
-                  <b>{u ? u.name : 'Open'}</b>
-                  {p.instructorId === me.id && <span className="badge b-mine">You</span>}
-                  <span className={`badge b-${p.state === 'accepted' ? 'Accepted' : p.state === 'assigned' ? 'Assigned' : p.state === 'available' ? 'Available' : 'Unassigned'}`}>{p.state === 'unassigned' ? 'Unassigned' : p.state[0].toUpperCase() + p.state.slice(1)}</span>
-                  {p.notificationFailed && isOwner && <span className="badge b-red">Notification failed</span>}
-                  {p.state === 'assigned' && p.deadline && !lesson.cancelled && (
-                    <span className="small">
-                      accept by {fmtDateTime(p.deadline)} (<Countdown to={p.deadline} />)
-                    </span>
-                  )}
-                  {isOwner && !past && !lesson.cancelled && p.instructorId && (
-                    <button className="btn sm ghost right" onClick={() => toast(removeFromLesson(lesson.id, p.instructorId!, null))}>
-                      Remove → open
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-            <p className="tiny muted">One instructor per 5 students.</p>
-          </div>
-
-          <div className="card stack-sm">
-            <h2>Actions</h2>
-            <div className="row">
-              {isOwner && !past && !lesson.cancelled && (
+          <div className="card">
+            <div className="card-head">
+              <h2>
+                <FileText size={17} /> Booking
+              </h2>
+              {isOwner && <span className="tiny muted">FareHarbor #{lesson.bookingNumber} · via {lesson.source}</span>}
+            </div>
+            <dl className="kv">
+              <dt>Date</dt>
+              <dd>{fmtDate(lesson.start)}</dd>
+              <dt>Time</dt>
+              <dd className="num">{fmtRange(lesson.start, lesson.end)}</dd>
+              <dt>Lesson type</dt>
+              <dd>
+                {lesson.type} <span className="muted small">({kind.toLowerCase()})</span>
+              </dd>
+              <dt>Group size</dt>
+              <dd>
+                {lesson.groupSize}
+                {lesson.actualStudents != null && <span className="muted small"> · actual {lesson.actualStudents}</span>}
+              </dd>
+              <dt>Meeting location</dt>
+              <dd>{lesson.location || NP}</dd>
+              <dt>Clients</dt>
+              <dd>
+                {lesson.clients.length
+                  ? lesson.clients.map((c, i) => (
+                      <div key={i} className="client">
+                        <span className="initials">{`${c.firstName[0] ?? ''}${c.lastName[0] ?? ''}`.toUpperCase() || '?'}</span>
+                        <span>
+                          {c.firstName} {c.lastName}
+                          <div className="tiny">
+                            Age {c.age ?? 'not provided'} · {c.skillLevel ?? 'skill not provided'}
+                          </div>
+                        </span>
+                      </div>
+                    ))
+                  : NP}
+              </dd>
+              <dt>Customer notes</dt>
+              <dd>{lesson.customerNotes || <span className="muted">None</span>}</dd>
+              {isOwner && (
                 <>
-                  {lesson.positions.some(isOpen) && lesson.missingFields.length === 0 && (
-                    <Link className="btn primary" to={`/assign?lesson=${lesson.id}`}>
-                      Assign instructor
-                    </Link>
-                  )}
-                  {lesson.positions.some((p) => p.state === 'unassigned') && lesson.missingFields.length === 0 && (
-                    <button className="btn" onClick={() => toast(openToAvailable(lesson.id))}>
-                      Open to Available
-                    </button>
-                  )}
-                  <button className="btn" onClick={() => setModal('reschedule')}>
-                    Reschedule
-                  </button>
-                  <button className="btn danger" onClick={() => setModal('cancel')}>
-                    Cancel lesson
-                  </button>
+                  <dt>Contact</dt>
+                  <dd>{lesson.contact && lesson.contact.name ? `${lesson.contact.name} · ${lesson.contact.phone} · ${lesson.contact.email}` : NP}</dd>
                 </>
               )}
-              {isOwner && past && (
-                <button className="btn" onClick={() => setModal('edit')}>
-                  Edit lesson record
-                </button>
-              )}
-              {!isOwner && myPos?.state === 'assigned' && !lesson.cancelled && (
-                <button className="btn primary" onClick={() => toast(acceptLesson(lesson.id, me.id))}>
-                  ✓ Accept lesson
-                </button>
-              )}
-              {freeForMe && (
-                <Link className="btn primary" to="/available">
-                  Claim in Available lessons
-                </Link>
-              )}
-              {!isOwner && past && mine && !lesson.cancelled && (
-                <Link className="btn" to={`/notes?lesson=${lesson.id}`}>
-                  Log lesson notes
-                </Link>
-              )}
-              <Link className="btn ghost" to={`/day/${dayKey(lesson.start)}`}>
-                Daily schedule
-              </Link>
-            </div>
+            </dl>
+            {!isOwner && <p className="tiny muted mt">Client contact details are only visible to the owner.</p>}
           </div>
-        </div>
-      </div>
 
-      {matches.length > 0 && (
-        <div className="card stack-sm">
-          <h2>🔁 Previous lessons for these clients</h2>
-          <p className="small muted">Matched by first and last name only.</p>
-          {matches.map((m) => (
-            <div key={m.clientName} className="note">
-              <b>{m.clientName}</b> – {fmtDate(m.lesson.start)} {m.lesson.type} with {m.instructorIds.map((x) => userById(db, x)?.name).join(' & ') || 'no instructor'}
-              {m.lesson.notes.map((n) => (
-                <div key={n.id} className="small mt">
-                  “{n.text}” <span className="muted">– {userById(db, n.authorId)?.name}</span>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {canSeeNotes && lesson.notes.length > 0 && (
-        <div className="card stack-sm">
-          <h2>Lesson notes</h2>
-          {lesson.notes.map((n) => (
-            <div key={n.id} className="note">
-              {n.text || <span className="muted">(no text)</span>}
-              <div className="tiny muted mt">
-                {userById(db, n.authorId)?.name} · {fmtDateTime(n.editedAt ?? n.at)}
-                {n.actualStudents != null && ` · ${n.actualStudents} students`}
+          {canSeeNotes && lesson.notes.length > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <h2>
+                  <NotebookPen size={17} /> Lesson notes
+                </h2>
+              </div>
+              <div className="stack-sm">
+                {lesson.notes.map((n) => (
+                  <div key={n.id} className="note">
+                    {n.text || <span className="muted">(no text)</span>}
+                    <div className="by">
+                      {userById(db, n.authorId)?.name} · {fmtDateTime(n.editedAt ?? n.at)}
+                      {n.actualStudents != null && ` · ${n.actualStudents} students`}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {isOwner && (
-        <div className="card">
-          <h2>Change history</h2>
-          {lesson.changes.length === 0 && lesson.releases.length === 0 ? (
-            <p className="small muted mt">No changes.</p>
-          ) : (
-            <div className="timeline mt">
-              {[...lesson.changes].reverse().map((c, i) => (
-                <div key={i}>
-                  <b>{c.field}</b>: {c.old && <s className="muted">{c.old}</s>} {c.old && '→'} {c.new}
-                  <div className="tiny muted">
-                    {fmtDateTime(c.at)} · {c.by}
-                  </div>
+          {matches.length > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h2>
+                    <Repeat2 size={17} /> Previous lessons for these clients
+                  </h2>
+                  <div className="sub">Matched by first and last name only.</div>
                 </div>
-              ))}
+              </div>
+              <div className="stack-sm">
+                {matches.map((m) => (
+                  <div key={m.clientName} className="note">
+                    <b>{m.clientName}</b> – {fmtDate(m.lesson.start)} {m.lesson.type} with {m.instructorIds.map((x) => userById(db, x)?.name).join(' & ') || 'no instructor'}
+                    {m.lesson.notes.map((n) => (
+                      <div key={n.id} className="quote">
+                        “{n.text}” <span className="muted">– {userById(db, n.authorId)?.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
-      )}
+
+        <div className="stack">
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h2>
+                  <Users size={17} /> Instructors
+                </h2>
+                <div className="sub">One instructor per 5 students</div>
+              </div>
+              <span className="count">
+                {lesson.positions.filter((p) => p.instructorId).length}/{lesson.positions.length}
+              </span>
+            </div>
+            <div className="stack-sm">
+              {lesson.positions.map((p, i) => {
+                const u = userById(db, p.instructorId)
+                return (
+                  <div key={p.id} className="slot">
+                    {u ? <span className="avatar" style={{ width: 30, height: 30, fontSize: '0.7rem' }}>{initials(u.name)}</span> : <span className="client" style={{ padding: 0 }}><span className="initials" style={{ width: 30, height: 30 }}>{i + 1}</span></span>}
+                    <div className="flex-1">
+                      <div className="row tight">
+                        <span className="name">{u ? u.name : 'Open position'}</span>
+                        {p.instructorId === me.id && <span className="badge b-mine">You</span>}
+                      </div>
+                      {p.state === 'assigned' && p.deadline && !lesson.cancelled && (
+                        <div className="tiny muted">
+                          Accept by {fmtDateTime(p.deadline)} · <Countdown to={p.deadline} />
+                        </div>
+                      )}
+                    </div>
+                    <span className={`badge b-${p.state === 'accepted' ? 'Accepted' : p.state === 'assigned' ? 'Assigned' : p.state === 'available' ? 'Available' : 'Unassigned'}`}>
+                      <span className="dot" />
+                      {p.state[0].toUpperCase() + p.state.slice(1)}
+                    </span>
+                    {p.notificationFailed && isOwner && <span className="badge b-red">Notification failed</span>}
+                    {ownerCanChange && p.instructorId && (
+                      <button className="btn sm ghost" onClick={() => toast(removeFromLesson(lesson.id, p.instructorId!, null))} title="Remove this instructor and open the position to the Available list">
+                        <UserMinus size={14} /> Remove
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {isOwner && (
+            <div className="card">
+              <div className="card-head">
+                <h2>
+                  <History size={17} /> Change history
+                </h2>
+              </div>
+              {lesson.changes.length === 0 ? (
+                <p className="small muted">No changes.</p>
+              ) : (
+                <div className="timeline">
+                  {[...lesson.changes].reverse().map((c, i) => (
+                    <div key={i}>
+                      <b>{c.field}</b>: {c.old && <s className="muted">{c.old}</s>} {c.old && '→'} {c.new}
+                      <div className="when">
+                        {fmtDateTime(c.at)} · {c.by}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
 
       {modal === 'reschedule' && <RescheduleModal lesson={lesson} onClose={() => setModal(null)} />}
       {modal === 'cancel' && <CancelModal lesson={lesson} onClose={() => setModal(null)} />}
@@ -356,7 +404,7 @@ function EditRecordModal({ lesson, onClose }: { lesson: Lesson; onClose: () => v
       <div className="stack">
         <p className="small muted">Correct who taught this lesson and what happened. Every change is recorded with your name, the time, and the previous value.</p>
         <div className="stack-sm">
-          <div className="small bold muted">Instructor(s) of record – choose a substitute if someone else taught</div>
+          <div className="field">Instructor(s) of record <span className="hint">Choose a substitute if someone else taught</span></div>
           {ids.map((v, i) => (
             <div key={i} className="row">
               <select value={v} onChange={(e) => setIds(ids.map((x, j) => (j === i ? e.target.value : x)))} style={{ flex: 1 }}>
@@ -368,14 +416,14 @@ function EditRecordModal({ lesson, onClose }: { lesson: Lesson; onClose: () => v
                 ))}
               </select>
               {ids.length > 1 && (
-                <button className="btn ghost sm" onClick={() => setIds(ids.filter((_, j) => j !== i))}>
-                  ✕
+                <button className="icon-btn" onClick={() => setIds(ids.filter((_, j) => j !== i))} aria-label="Remove instructor">
+                  <X size={15} />
                 </button>
               )}
             </div>
           ))}
           <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setIds([...ids, ''])}>
-            + Add instructor
+            <Plus size={14} /> Add instructor
           </button>
         </div>
         <div className="grid grid-2">

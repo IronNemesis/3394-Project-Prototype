@@ -1,10 +1,12 @@
 // UC-20 steps 6–8 (invitation) and UC-18 A1 (password reset)
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Check, Circle, X } from 'lucide-react'
 import { useAuth } from '../../auth'
 import { PASSWORD_RULES, passwordProblems, setPasswordWithToken } from '../../domain/ops'
 import { useStore } from '../../domain/store'
 import { Alert } from '../../components/ui'
+import AuthScreen from '../../components/AuthScreen'
 
 export default function SetPassword() {
   const { token = '' } = useParams()
@@ -30,19 +32,21 @@ export default function SetPassword() {
   const probs = passwordProblems(pw)
 
   return (
-    <div className="login-wrap">
-      <form className="login-card stack" onSubmit={submit}>
-        <h1>{tk?.kind === 'invite' ? 'Welcome aboard!' : 'Set a new password'}</h1>
-        {expired ? (
-          <>
-            <Alert kind="error">This link has expired or was already used. {tk?.kind === 'invite' ? 'Ask the owner to send a new invitation.' : 'Request a new reset link.'}</Alert>
-            <Link to="/">← Back to sign in</Link>
-          </>
-        ) : (
-          <>
-            <p className="muted small">
-              Setting the password for <b>{who?.name}</b> ({who?.email}).
-            </p>
+    <AuthScreen>
+      <h1>{tk?.kind === 'invite' ? 'Welcome aboard' : 'Set a new password'}</h1>
+      {expired ? (
+        <div className="stack mt-lg">
+          <Alert kind="error">This link has expired or was already used. {tk?.kind === 'invite' ? 'Ask the owner to send a new invitation.' : 'Request a new reset link.'}</Alert>
+          <Link to="/" className="back">
+            <ArrowLeft size={15} /> Back to sign in
+          </Link>
+        </div>
+      ) : (
+        <>
+          <p className="lede">
+            Choose a password for <b>{who?.name}</b> ({who?.email}).
+          </p>
+          <form className="stack mt-lg" onSubmit={submit}>
             {err && (
               <Alert kind="error">
                 {err.msg}
@@ -63,17 +67,21 @@ export default function SetPassword() {
               Confirm password
               <input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
             </label>
-            <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-              {PASSWORD_RULES.map((r) => (
-                <li key={r} style={{ color: pw && probs.includes(r) ? 'var(--danger)' : pw ? 'var(--ok)' : undefined }}>
-                  {r}
-                </li>
-              ))}
+            <ul className="rules">
+              {PASSWORD_RULES.map((r) => {
+                const state = !pw ? '' : probs.includes(r) ? 'bad' : 'good'
+                return (
+                  <li key={r} className={state}>
+                    {state === 'good' ? <Check size={14} /> : state === 'bad' ? <X size={14} /> : <Circle size={10} />}
+                    {r}
+                  </li>
+                )
+              })}
             </ul>
-            <button className="btn primary block">Save password{tk?.kind === 'invite' ? ' & set availability' : ''}</button>
-          </>
-        )}
-      </form>
-    </div>
+            <button className="btn primary lg block">Save password{tk?.kind === 'invite' ? ' & set availability' : ''}</button>
+          </form>
+        </>
+      )}
+    </AuthScreen>
   )
 }

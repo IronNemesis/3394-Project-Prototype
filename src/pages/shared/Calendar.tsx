@@ -1,6 +1,7 @@
 // UC-8 View Calendar
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { CalendarX, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { holds, instructorIds, instructors, lessonStatus, userById } from '../../domain/rules'
@@ -9,6 +10,15 @@ import { Empty, Tabs } from '../../components/ui'
 import type { Lesson, LessonStatus } from '../../domain/types'
 
 const STATUSES: LessonStatus[] = ['Unassigned', 'Assigned', 'Accepted', 'Available', 'Completed', 'Cancelled', 'Needs review']
+const STATUS_VAR: Record<LessonStatus, string> = {
+  Unassigned: 'var(--st-unassigned)',
+  Assigned: 'var(--st-assigned)',
+  Accepted: 'var(--st-accepted)',
+  Available: 'var(--st-available)',
+  Completed: 'var(--st-completed)',
+  Cancelled: 'var(--st-cancelled)',
+  'Needs review': 'var(--st-review)',
+}
 
 export default function CalendarPage() {
   const me = useMe()
@@ -42,17 +52,21 @@ export default function CalendarPage() {
         </div>
         <Tabs value={view} onChange={setView} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} />
       </div>
-      <div className="card row">
-        <button className="btn sm" onClick={() => step(-1)} aria-label="Previous">
-          ←
-        </button>
-        <button className="btn sm" onClick={() => setAnchor(now)}>
-          Today
-        </button>
-        <button className="btn sm" onClick={() => step(1)} aria-label="Next">
-          →
-        </button>
-        <h2 style={{ marginRight: 'auto' }}>{title}</h2>
+      <div className="card cal-toolbar" style={{ padding: 12 }}>
+        <div className="row tight">
+          <button className="icon-btn" onClick={() => step(-1)} aria-label={view === 'week' ? 'Previous week' : 'Previous month'}>
+            <ChevronLeft size={17} />
+          </button>
+          <button className="btn sm" onClick={() => setAnchor(now)}>
+            Today
+          </button>
+          <button className="icon-btn" onClick={() => step(1)} aria-label={view === 'week' ? 'Next week' : 'Next month'}>
+            <ChevronRight size={17} />
+          </button>
+        </div>
+        <h2>
+          {title} <span className="muted small" style={{ fontWeight: 500 }}>· {total} lesson{total === 1 ? '' : 's'}</span>
+        </h2>
         <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto' }} aria-label="Instructor filter">
           <option value="all">All lessons</option>
           {me.role === 'instructor' && <option value="me">My lessons</option>}
@@ -69,19 +83,26 @@ export default function CalendarPage() {
           ))}
         </select>
       </div>
-      {total === 0 && <Empty icon="📭">No lessons are scheduled in this period.</Empty>}
+      {total === 0 && (
+        <div className="card">
+          <Empty icon={CalendarX}>No lessons {who !== 'all' || status !== 'all' ? 'match these filters' : 'are scheduled'} in this period.</Empty>
+        </div>
+      )}
       {view === 'week' ? (
         <div className="cal-week">
           {days.map((d) => {
             const ls = dayLessons(d)
             return (
-              <div key={d} className={`cal-day ${dayKey(d) === dayKey(now) ? 'today' : ''}`}>
-                <div className="cal-day-head" onClick={() => nav(`/day/${dayKey(d)}`)}>
+              <div key={d} className={`cal-day ${dayKey(d) === dayKey(now) ? 'today' : ''} ${addDays(d, 1) <= now ? 'past' : ''}`}>
+                <div className="cal-day-head" onClick={() => nav(`/day/${dayKey(d)}`)} title="Open daily schedule">
                   <span>
-                    <span className="muted small">{DAY_SHORT[new Date(d).getDay()]}</span> <span className="n">{new Date(d).getDate()}</span>
+                    <span className="dw">{DAY_SHORT[new Date(d).getDay()]}</span>
+                    <span className="n">{new Date(d).getDate()}</span>
                   </span>
                   <span className="cal-counts">
-                    {groups(ls)} group{groups(ls) === 1 ? '' : 's'} · {working(ls)} instr.
+                    {groups(ls)} group{groups(ls) === 1 ? '' : 's'}
+                    <br />
+                    {working(ls)} instructor{working(ls) === 1 ? '' : 's'}
                   </span>
                 </div>
                 {ls.map((l) => {
@@ -90,7 +111,7 @@ export default function CalendarPage() {
                   return (
                     <div key={l.id} className={`cal-chip c-${st.split(' ')[0]} ${holds(l, me.id) ? 'mine' : ''}`} onClick={() => nav(`/lesson/${l.id}`)} title={st}>
                       <b>{fmtTime(l.start)}</b> {l.type}
-                      <div className="muted">
+                      <div className="sub">
                         {l.groupSize} · {ids.length ? ids.map((id) => userById(db, id)?.name.split(' ')[0]).join(' & ') : 'no instructor'} · {st}
                       </div>
                     </div>
@@ -109,26 +130,37 @@ export default function CalendarPage() {
           ))}
           {days.map((d) => {
             const ls = dayLessons(d)
-            const open = ls.filter((l) => ['Unassigned', 'Available'].includes(lessonStatus(l, now))).length
+            const sts = ls.map((l) => lessonStatus(l, now))
+            const open = sts.filter((s) => s === 'Unassigned' || s === 'Available').length
             return (
               <div key={d} className={`cal-cell ${new Date(d).getMonth() !== month ? 'other' : ''} ${dayKey(d) === dayKey(now) ? 'today' : ''}`} onClick={() => nav(`/day/${dayKey(d)}`)}>
                 <div className="n">{new Date(d).getDate()}</div>
                 {groups(ls) > 0 && (
                   <>
-                    <div>{groups(ls)} groups</div>
-                    <div className="muted">{working(ls)} instructors</div>
-                    {open > 0 && <div style={{ color: 'var(--warn)', fontWeight: 700 }}>{open} open</div>}
-                    {ls.some((l) => holds(l, me.id)) && <span className="dot" style={{ background: 'var(--navy)' }} title="You're teaching" />}
+                    <div>
+                      {groups(ls)} group{groups(ls) === 1 ? '' : 's'}
+                      {ls.some((l) => holds(l, me.id)) && <span className="badge b-mine" style={{ height: 16, padding: '0 5px', marginLeft: 6, fontSize: '0.62rem' }}>You</span>}
+                    </div>
+                    <div className="muted hide-sm">{working(ls)} instructor{working(ls) === 1 ? '' : 's'}</div>
+                    {open > 0 && <div className="open">{open} open</div>}
                   </>
+                )}
+                {ls.length > 0 && (
+                  <div className="mini-bar" aria-hidden="true">
+                    {sts.map((s, i) => (
+                      <i key={i} style={{ flex: 1, background: STATUS_VAR[s] }} />
+                    ))}
+                  </div>
                 )}
               </div>
             )
           })}
         </div>
       )}
-      <div className="row tiny muted">
+      <div className="legend">
         {STATUSES.map((s) => (
-          <span key={s} className={`cal-chip c-${s.split(' ')[0]}`} style={{ cursor: 'default' }}>
+          <span key={s}>
+            <i style={{ background: STATUS_VAR[s] }} />
             {s}
           </span>
         ))}

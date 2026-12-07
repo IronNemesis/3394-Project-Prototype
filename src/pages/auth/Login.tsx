@@ -1,11 +1,14 @@
 // UC-18 Log In
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { LogIn } from 'lucide-react'
 import { useAuth } from '../../auth'
 import { login } from '../../domain/ops'
 import { useStore } from '../../domain/store'
 import { DEMO_PASSWORD } from '../../domain/seed'
 import { Alert } from '../../components/ui'
+import AuthScreen from '../../components/AuthScreen'
+import { initials } from '../../components/initials'
 
 export default function Login() {
   const { signIn, notice } = useAuth()
@@ -27,48 +30,47 @@ export default function Login() {
     setError(null)
   }
 
-  const people = db.users.filter((u) => u.active && u.password)
+  const people = db.users.filter((u) => u.active && u.password).sort((a, b) => (a.role === b.role ? 0 : a.role === 'owner' ? -1 : 1))
   return (
-    <div className="login-wrap">
-      <div className="login-card stack">
-        <div>
-          <div className="brand">
-            <img src="./favicon.svg" alt="" width={28} height={28} /> Central Coast Surf School
-          </div>
-          <p className="muted small">Lesson scheduling · sign in to see your lessons</p>
-        </div>
+    <AuthScreen>
+      <h1>Sign in</h1>
+      <p className="lede">Welcome back. Sign in to see your lessons.</p>
+      <form className="stack mt-lg" onSubmit={submit}>
         {notice && <Alert kind="info">{notice}</Alert>}
         {error && <Alert kind="error">{error}</Alert>}
-        <form className="stack" onSubmit={submit}>
-          <label className="field">
-            Email
-            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label className="field">
+        <label className="field">
+          Email
+          <input type="email" autoComplete="username" placeholder="you@centralcoastsurf.test" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label className="field">
+          <span className="row" style={{ justifyContent: 'space-between' }}>
             Password
-            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
-          <button className="btn primary block" type="submit">
-            Sign in
+            <Link to="/forgot" className="tiny" style={{ fontWeight: 550 }}>
+              Forgot password?
+            </Link>
+          </span>
+          <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        <button className="btn primary lg block" type="submit">
+          <LogIn size={17} />
+          Sign in
+        </button>
+      </form>
+      <div className="or">Prototype demo accounts</div>
+      <p className="tiny muted" style={{ marginBottom: 10 }}>
+        Pick a person to fill in their sign-in (password “{DEMO_PASSWORD}”). Use a second tab to be the owner and an instructor at once.
+      </p>
+      <div className="demo-users">
+        {people.map((u) => (
+          <button key={u.id} type="button" className={`${u.role === 'owner' ? 'owner' : ''} ${email === u.email ? 'on' : ''}`} onClick={() => quick(u.email)}>
+            <span className="avatar">{initials(u.name)}</span>
+            <span style={{ minWidth: 0 }}>
+              <b>{u.name}</b>
+              <span>{u.role === 'owner' ? 'Owner' : 'Instructor'}</span>
+            </span>
           </button>
-          <Link to="/forgot" className="small">
-            Forgot your password?
-          </Link>
-        </form>
-        <div className="divider" />
-        <div className="stack-sm">
-          <div className="small bold">Prototype demo accounts</div>
-          <p className="tiny muted">Click a person to fill in their sign-in (password “{DEMO_PASSWORD}”), then Sign in. Open a second browser tab to be the owner and an instructor at once.</p>
-          <div className="demo-users">
-            {people.map((u) => (
-              <button key={u.id} type="button" onClick={() => quick(u.email)}>
-                <b>{u.name}</b>
-                {u.role === 'owner' ? 'Owner' : 'Instructor'}
-              </button>
-            ))}
-          </div>
-        </div>
+        ))}
       </div>
-    </div>
+    </AuthScreen>
   )
 }

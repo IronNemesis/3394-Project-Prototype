@@ -1,5 +1,6 @@
 // UC-2 Claim Available Lesson (Priority – Category A, scheduling with conflict/capacity logic)
 import { useState } from 'react'
+import { Hand, MousePointerClick, Palmtree } from 'lucide-react'
 import { useMe } from '../../auth'
 import { useStore } from '../../domain/store'
 import { checkFree, freeInstructorsFor, instructorIds, isUpcoming, preferenceMismatches, userById } from '../../domain/rules'
@@ -41,11 +42,13 @@ export default function AvailableLessons() {
       <div className="split">
         <div className="card">
           <div className="card-head">
-            <h2>You're free for</h2>
-            <span className="badge b-gray">{mine.length}</span>
+            <h2>
+              <Hand size={17} /> You're free for
+            </h2>
+            <span className="count">{mine.length}</span>
           </div>
           {mine.length === 0 ? (
-            <Empty icon="🌴">No open lessons fit your availability right now.</Empty>
+            <Empty icon={Palmtree}>No open lessons fit your availability right now.</Empty>
           ) : (
             <div className="lesson-list">
               {mine.map((l) => {
@@ -62,9 +65,9 @@ export default function AvailableLessons() {
                       revealDetail()
                     }}
                     extra={
-                      <div className="small">
+                      <span className={l.start - now < 24 * 3_600_000 ? 'text-danger bold' : 'muted'}>
                         {open} position{open > 1 ? 's' : ''} open · starts in {fmtDuration(l.start - now)}
-                      </div>
+                      </span>
                     }
                   />
                 )
@@ -73,13 +76,13 @@ export default function AvailableLessons() {
           )}
           {notFree.length > 0 && (
             <details className="mt">
-              <summary className="small muted" style={{ cursor: 'pointer' }}>
+              <summary className="small muted">
                 {notFree.length} other open lesson{notFree.length > 1 ? 's' : ''} you're not free for
               </summary>
               <div className="lesson-list mt">
                 {notFree.map((l) => {
                   const why = checkFree(db, me, l.start, l.end, l.id)
-                  return <LessonRow key={l.id} lesson={l} extra={<div className="tiny muted">{why.ok ? 'You are already on this lesson.' : why.reason.replace(`${me.name}'s`, 'your').replace(me.name, 'You')}</div>} />
+                  return <LessonRow key={l.id} lesson={l} extra={<div className="muted">{why.ok ? 'You are already on this lesson.' : why.reason.replace(`${me.name}'s`, 'your').replace(me.name, 'You')}</div>} />
                 })}
               </div>
             </details>
@@ -90,7 +93,7 @@ export default function AvailableLessons() {
             <ClaimPanel lesson={selected} changed={selected.start !== sel!.start || selected.end !== sel!.end || !!selected.cancelled} onClaim={claim} />
           ) : (
             <div className="card">
-              <Empty icon="👈">Pick a lesson to see its details and claim it.</Empty>
+              <Empty icon={MousePointerClick}>Pick a lesson to see its details and claim it.</Empty>
             </div>
           )}
         </div>
@@ -111,7 +114,7 @@ function ClaimPanel({ lesson, changed, onClaim }: { lesson: Lesson; changed: boo
         <h2>
           {lesson.type} · {fmtDate(lesson.start)}
         </h2>
-        <div className="small muted">
+        <div className="sub small muted">
           {fmtRange(lesson.start, lesson.end)} · {lesson.location}
         </div>
       </div>
@@ -134,8 +137,14 @@ function ClaimPanel({ lesson, changed, onClaim }: { lesson: Lesson; changed: boo
         <dt>Clients</dt>
         <dd>
           {lesson.clients.map((c, i) => (
-            <div key={i}>
-              {c.firstName} {c.lastName} <span className="muted small">· age {c.age ?? '—'} · {c.skillLevel ?? '—'}</span>
+            <div key={i} className="client">
+              <span className="initials">{`${c.firstName[0] ?? ''}${c.lastName[0] ?? ''}`.toUpperCase() || '?'}</span>
+              <span>
+                {c.firstName} {c.lastName}
+                <div className="tiny">
+                  Age {c.age ?? '—'} · {c.skillLevel ?? '—'}
+                </div>
+              </span>
             </div>
           ))}
         </dd>
@@ -148,8 +157,8 @@ function ClaimPanel({ lesson, changed, onClaim }: { lesson: Lesson; changed: boo
           </>
         )}
       </dl>
-      <button className="btn primary" onClick={onClaim}>
-        🙋 Claim this lesson
+      <button className="btn primary lg" onClick={onClaim}>
+        <Hand size={17} /> Claim this lesson
       </button>
     </div>
   )

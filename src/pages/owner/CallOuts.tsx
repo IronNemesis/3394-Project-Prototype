@@ -1,12 +1,14 @@
 // UC-4 Address Instructor Call-Out (Priority – Category B, approval/escalation workflow)
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowUpRight, CircleCheck, Hand, ListChecks, MousePointerClick, TriangleAlert, UserMinus, UserCog } from 'lucide-react'
 import { useStore } from '../../domain/store'
 import { activeInstructors, holds, instructorIds, suggestInstructors, userById } from '../../domain/rules'
 import { coverCallOutLesson, recordCallOut } from '../../domain/ops'
-import { addDays, dayKey, fmtDate, fmtDateTime, fromDayKey } from '../../domain/time'
+import { addDays, dayKey, fmtDate, fmtDateTime, fmtRange, fromDayKey } from '../../domain/time'
 import { Alert, Empty, LessonRow, useResultToast, revealDetail } from '../../components/ui'
 import type { CallOut, Lesson } from '../../domain/types'
+import { initials } from '../../components/initials'
 
 export default function CallOuts() {
   const { db, now } = useStore()
@@ -43,7 +45,9 @@ export default function CallOuts() {
       <div className="split">
         <div className="stack">
           <div className="card stack">
-            <h2>Record a call-out</h2>
+            <h2 className="ico-text">
+              <UserMinus size={17} className="muted" /> Record a call-out
+            </h2>
             <label className="field">
               Instructor
               <select value={who} onChange={(e) => setWho(e.target.value)}>
@@ -69,23 +73,29 @@ export default function CallOuts() {
               </label>
             </div>
             {error && <Alert kind="error">{error}</Alert>}
-            <button className="btn primary" disabled={!who} onClick={record}>
+            <button className="btn primary block" disabled={!who} onClick={record}>
               Record call-out
             </button>
           </div>
           <div className="card">
-            <h2>Call-outs</h2>
+            <div className="card-head">
+              <h2>
+                <ListChecks size={17} /> Call-outs
+              </h2>
+              <span className="count">{callOuts.length}</span>
+            </div>
             {callOuts.length === 0 ? (
-              <Empty icon="💪">No call-outs recorded.</Empty>
+              <Empty icon={CircleCheck}>No call-outs recorded.</Empty>
             ) : (
-              <div className="stack-sm mt">
+              <div className="stack-sm">
                 {callOuts.map((c) => {
                   const p = progress(db.lessons, c)
                   return (
-                    <button key={c.id} className={`lesson-row ${c.id === activeId ? 'selected' : ''}`} style={{ gridTemplateColumns: '1fr auto' }} onClick={() => (setActiveId(c.id), revealDetail())}>
-                      <div>
-                        <div className="bold">{userById(db, c.instructorId)?.name}</div>
-                        <div className="small muted">
+                    <button key={c.id} className={`lesson-row ${c.id === activeId ? 'selected' : ''}`} style={{ gridTemplateColumns: '34px minmax(0, 1fr) auto' }} onClick={() => (setActiveId(c.id), revealDetail())}>
+                      <span className="avatar">{initials(userById(db, c.instructorId)?.name ?? '?')}</span>
+                      <div className="lesson-main">
+                        <div className="title">{userById(db, c.instructorId)?.name}</div>
+                        <div className="meta">
                           {c.dates.map((d) => fmtDate(fromDayKey(d))).join(', ')}
                         </div>
                       </div>
@@ -97,7 +107,15 @@ export default function CallOuts() {
             )}
           </div>
         </div>
-        <div id="detail">{active ? <CallOutPanel key={active.id} co={active} /> : <div className="card"><Empty icon="🤒">Record a call-out or pick one to cover its lessons.</Empty></div>}</div>
+        <div id="detail">
+          {active ? (
+            <CallOutPanel key={active.id} co={active} />
+          ) : (
+            <div className="card">
+              <Empty icon={MousePointerClick}>Record a call-out or pick one to cover its lessons.</Empty>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -117,21 +135,27 @@ function CallOutPanel({ co }: { co: CallOut }) {
   const [selId, setSelId] = useState<string | null>(lessons.find((l) => holds(l, co.instructorId))?.id ?? null)
   const sel = lessons.find((l) => l.id === selId)
   return (
-    <div className="stack">
+    <div className="detail-grid">
       <div className="card">
         <div className="card-head">
-          <div>
-            <h2>{sick.name} called out</h2>
-            <div className="small muted">
-              {co.dates.map((d) => fmtDate(fromDayKey(d))).join(', ')} · recorded {fmtDateTime(co.recordedAt)}
+          <div className="row">
+            <span className="avatar">{initials(sick.name)}</span>
+            <div>
+              <h2>{sick.name} called out</h2>
+              <div className="sub">
+                {co.dates.map((d) => fmtDate(fromDayKey(d))).join(', ')} · recorded {fmtDateTime(co.recordedAt)}
+              </div>
             </div>
           </div>
-          <div className="stat" style={{ textAlign: 'right' }}>
-            <span className="n">
+          <div style={{ textAlign: 'right' }}>
+            <div className="kpi-n num" style={{ fontSize: '1.4rem', fontWeight: 700 }}>
               {p.covered}/{p.total}
-            </span>
-            <span className="l">lessons covered</span>
+            </div>
+            <div className="tiny muted">lessons covered</div>
           </div>
+        </div>
+        <div className="progress" style={{ marginBottom: 14 }}>
+          <i style={{ width: `${p.total ? (p.covered / p.total) * 100 : 100}%` }} />
         </div>
         {co.resolvedAt ? <Alert kind="ok">All of {sick.name.split(' ')[0]}'s affected lessons are covered. Call-out resolved {fmtDateTime(co.resolvedAt)}.</Alert> : <Alert kind="warn">{p.remaining} lesson{p.remaining > 1 ? 's' : ''} still on {sick.name.split(' ')[0]}'s schedule. Select each one to find a replacement.</Alert>}
         <div className="lesson-list mt">
@@ -150,7 +174,13 @@ function CallOutPanel({ co }: { co: CallOut }) {
           })}
         </div>
       </div>
-      {sel && holds(sel, co.instructorId) && <Replace co={co} lesson={sel} onDone={() => setSelId(lessons.find((l) => l.id !== sel.id && holds(l, co.instructorId))?.id ?? null)} />}
+      {sel && holds(sel, co.instructorId) ? (
+        <Replace co={co} lesson={sel} onDone={() => setSelId(lessons.find((l) => l.id !== sel.id && holds(l, co.instructorId))?.id ?? null)} />
+      ) : (
+        <div className="card">
+          <Empty icon={p.remaining ? MousePointerClick : CircleCheck}>{p.remaining ? 'Select a lesson that needs coverage to find a replacement.' : 'Nothing left to cover.'}</Empty>
+        </div>
+      )}
     </div>
   )
 }
@@ -172,9 +202,12 @@ function Replace({ co, lesson, onDone }: { co: CallOut; lesson: Lesson; onDone: 
   }
   return (
     <div className="card stack">
-      <h2>
-        Replacement for {fmtDate(lesson.start)} {lesson.type}
-      </h2>
+      <div>
+        <h2>Replacement for {lesson.type}</h2>
+        <div className="sub small muted">
+          {fmtDate(lesson.start)} · {fmtRange(lesson.start, lesson.end)}
+        </div>
+      </div>
       {coInstructor.length > 0 && <Alert kind="info">{userById(db, coInstructor[0])?.name} stays on this lesson; only {userById(db, co.instructorId)?.name} is replaced.</Alert>}
       {suggestions.length === 0 ? (
         <Alert kind="warn">No instructor is free at this time. Open it to the Available list – if nobody claims it before your alert window, you'll be alerted to reschedule with the client.</Alert>
@@ -183,17 +216,17 @@ function Replace({ co, lesson, onDone }: { co: CallOut; lesson: Lesson; onDone: 
           {suggestions.map((s) => (
             <label key={s.user.id} className={`suggest ${pick === s.user.id ? 'on' : ''}`}>
               <input type="radio" checked={pick === s.user.id} onChange={() => setPick(s.user.id)} />
-              <div style={{ flex: 1 }}>
-                <div className="row" style={{ gap: 6 }}>
-                  <b>{s.user.name}</b>
+              <div className="flex-1">
+                <div className="row tight">
+                  <span className="name">{s.user.name}</span>
                   <span className="badge b-gray">{s.weekCount} this week</span>
                 </div>
-                <div className="tiny muted">
+                <div className="tiny muted" style={{ marginTop: 2 }}>
                   Prefers {s.user.preferences.ageGroups.join(', ')} · {s.user.preferences.skillLevels.join(', ')} · max {s.user.preferences.maxLessonsPerDay}/day
                 </div>
                 {s.mismatches.map((m) => (
-                  <div key={m} className="tiny" style={{ color: 'var(--warn)' }}>
-                    ⚠ {m}
+                  <div key={m} className="warnline">
+                    <TriangleAlert size={12} /> {m}
                   </div>
                 ))}
               </div>
@@ -204,13 +237,13 @@ function Replace({ co, lesson, onDone }: { co: CallOut; lesson: Lesson; onDone: 
       {err && <Alert kind="error">{err}</Alert>}
       <div className="row">
         <button className="btn primary" disabled={!pick} onClick={() => go(pick)}>
-          Assign replacement
+          <UserCog size={16} /> Assign replacement
         </button>
-        <button className="btn" onClick={() => go(null)}>
-          Ask for volunteers (open to Available)
+        <button className="btn" onClick={() => go(null)} title="Open the lesson to the Available list so any free instructor can claim it">
+          <Hand size={16} /> Ask for volunteers
         </button>
         <Link className="btn ghost right" to={`/lesson/${lesson.id}`}>
-          Lesson details
+          Details <ArrowUpRight size={14} />
         </Link>
       </div>
     </div>

@@ -1,6 +1,8 @@
 // UC-17 Edit Instructor Accounts · UC-20 Create Instructor Account
 import { useState } from 'react'
+import { KeyRound, Mail, Save, UserPlus } from 'lucide-react'
 import { useStore } from '../../domain/store'
+import { initials } from '../../components/initials'
 import { holds, instructors, suggestInstructors } from '../../domain/rules'
 import { createInstructor, reactivateInstructor, removeFromLesson, resendInvite, sendPasswordReset, updateInstructor } from '../../domain/ops'
 import { DAY_SHORT } from '../../domain/time'
@@ -8,7 +10,7 @@ import { Alert, LessonRow, Modal, useResultToast } from '../../components/ui'
 import type { Result, User } from '../../domain/types'
 
 export default function Instructors() {
-  const { db } = useStore()
+  const { db, now } = useStore()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const list = instructors(db).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name))
@@ -21,27 +23,49 @@ export default function Instructors() {
           <p>{list.filter((u) => u.active).length} active instructors</p>
         </div>
         <button className="btn primary" onClick={() => setAdding(true)}>
-          + Add instructor
+          <UserPlus size={16} /> Add instructor
         </button>
       </div>
-      <div className="card scroll-x">
+      <div className="card flush scroll-x">
         <table className="tbl">
           <thead>
             <tr>
               <th>Name</th>
-              <th>Email</th>
-              <th>Phone</th>
-              <th>Availability</th>
+              <th>Contact</th>
+              <th>Available</th>
+              <th style={{ textAlign: 'right' }}>Upcoming</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             {list.map((u) => (
-              <tr key={u.id} className="click" onClick={() => setEditing(u.id)}>
-                <td className="bold">{u.name}</td>
-                <td>{u.email}</td>
-                <td className="nowrap">{u.phone}</td>
-                <td className="small muted">{u.hasSetAvailability ? u.availability.map((r, i) => (r.length ? DAY_SHORT[i] : null)).filter(Boolean).join(' ') : 'Not entered yet'}</td>
+              <tr key={u.id} className="click" onClick={() => setEditing(u.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setEditing(u.id)}>
+                <td>
+                  <div className="person" style={{ opacity: u.active ? 1 : 0.55 }}>
+                    <span className="avatar">{initials(u.name)}</span>
+                    {u.name}
+                  </div>
+                </td>
+                <td>
+                  <div>{u.email}</div>
+                  <div className="tiny muted nowrap">{u.phone}</div>
+                </td>
+                <td>
+                  {u.hasSetAvailability ? (
+                    <div className="row tight" style={{ flexWrap: 'nowrap' }}>
+                      {[1, 2, 3, 4, 5, 6, 0].map((i) => (
+                        <span key={i} className={`badge ${u.availability[i].length ? 'b-blue' : 'b-gray'}`} style={{ padding: '0 5px', opacity: u.availability[i].length ? 1 : 0.5 }} title={u.availability[i].map((r) => `${r.start}–${r.end}`).join(', ') || 'Not available'}>
+                          {DAY_SHORT[i].slice(0, 2)}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="small muted">Not entered yet</span>
+                  )}
+                </td>
+                <td className="num bold" style={{ textAlign: 'right' }}>
+                  {db.lessons.filter((l) => !l.cancelled && l.start > now && holds(l, u.id)).length}
+                </td>
                 <td>
                   {!u.active ? <span className="badge b-gray">Inactive</span> : u.password == null ? <span className="badge b-Unassigned">Invited</span> : <span className="badge b-Accepted">Active</span>}
                 </td>
@@ -112,7 +136,7 @@ function AddInstructor({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
         ) : null}
         <p className="small muted">The instructor gets an email invitation to set a password, then enters their weekly availability.</p>
         <button className="btn primary" onClick={submit}>
-          Create account & send invitation
+          <Mail size={16} /> Create account & send invitation
         </button>
       </div>
     </Modal>
@@ -170,15 +194,15 @@ function EditInstructor({ user, onClose }: { user: User; onClose: () => void }) 
         {r && !r.ok && <Alert kind="error">{r.error}</Alert>}
         <div className="row">
           <button className="btn primary" onClick={save} disabled={deactivating && upcoming.length > 0}>
-            Save
+            <Save size={16} /> Save
           </button>
           {user.password == null && user.active ? (
             <button className="btn" onClick={() => toast(resendInvite(user.id))}>
-              Resend invitation
+              <Mail size={16} /> Resend invitation
             </button>
           ) : user.active ? (
             <button className="btn" onClick={() => toast(sendPasswordReset(user.email))}>
-              Email password reset link
+              <KeyRound size={16} /> Email password reset link
             </button>
           ) : null}
         </div>
